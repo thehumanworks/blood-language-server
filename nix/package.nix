@@ -25,6 +25,9 @@ buildNpmPackage {
       ../vendor
       ../data
       ../examples
+      ../docs
+      (lib.fileset.fileFilter (file: !file.hasExt "pyc") ../spec)
+      ../CONTRIBUTING.md
       ../NOTICE.md
       ../README.md
     ];

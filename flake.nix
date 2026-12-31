@@ -44,25 +44,13 @@
         blood-language-server = final.callPackage ./nix/package.nix { };
       };
 
-      nixosModules = withDefault (import ./nix/nixos.nix);
-      homeModules = withDefault (import ./nix/home-manager.nix);
+      nixosModules = withDefault ./nix/nixos.nix;
+      homeModules = withDefault ./nix/home-manager.nix;
       homeManagerModules = self.homeModules;
 
-      devShells = eachSystem (
-        system:
-        let
-          pkgs = nixpkgs.legacyPackages.${system};
-        in
-        {
-          default = pkgs.mkShell {
-            packages = [
-              pkgs.nodejs_24
-              pkgs.python3
-              pkgs.nixfmt
-            ];
-          };
-        }
-      );
+      devShells = eachSystem (system: {
+        default = import ./nix/shell.nix { pkgs = nixpkgs.legacyPackages.${system}; };
+      });
 
       formatter = eachSystem (system: nixpkgs.legacyPackages.${system}.nixfmt);
 

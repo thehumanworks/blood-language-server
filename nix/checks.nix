@@ -77,7 +77,9 @@ in
     (home-manager.lib.homeManagerConfiguration {
       inherit pkgs;
       modules = [
-        self.homeModules.default
+        # Different users of the module can import either alias.
+        { imports = [ self.homeModules.default ]; }
+        { imports = [ self.homeManagerModules.blood-language-server ]; }
         {
           home.username = "tester";
           home.homeDirectory = if pkgs.stdenv.hostPlatform.isDarwin then "/Users/tester" else "/home/tester";
@@ -94,7 +96,8 @@ in
     (nixpkgs.lib.nixosSystem {
       inherit system;
       modules = [
-        self.nixosModules.default
+        { imports = [ self.nixosModules.default ]; }
+        { imports = [ self.nixosModules.blood-language-server ]; }
         {
           nixpkgs.pkgs = pkgs;
           system.stateVersion = "26.05";

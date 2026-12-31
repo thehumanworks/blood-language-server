@@ -4,7 +4,9 @@
 
 ## Install and start
 
-From this checkout, build the package and install the resulting tarball.
+With Nix, run `nix build` from this checkout and point your editor at `result/bin/blood-language-server --stdio` using an absolute path. The [Nix guide](docs/nix.md) covers Home Manager, NixOS and optional compiler and formatter packages.
+
+With npm, build the package and install the resulting tarball.
 
 ```sh
 npm ci --ignore-scripts
