@@ -83,20 +83,20 @@ The [MCP guide](mcp.md) covers the tool inputs, review workflow and trust bounda
 
 ### Try it without switching profiles
 
-Run these commands from the trusted Blood project. The output links keep the executables available across Nix garbage collections. Pick a new directory if these link names are already in use.
+The [agent flake](https://github.com/thehumanworks/blood-language-server/tree/main/agent) builds a `blood-mcp` command with both tool paths supplied. It has its own lockfile and uses the language server in the same source tree. The main flake has no Bloodier input. Use a recent Nix with relative flake inputs. The example was tested with Nix 2.35.6.
+
+From the trusted Blood project, choose a new output link and register it with your client. Building once before starting the client keeps downloads and compilation outside the client's startup timeout.
 
 ```sh
 tools="$HOME/.local/share/blood-agent"
-mkdir -p "$tools"
-nix build github:thehumanworks/blood-language-server --out-link "$tools/server"
-nix build github:thehumanworks/blood-language-server#blood-compiler --out-link "$tools/compiler"
-nix build github:thehumanworks/bloodier --out-link "$tools/formatter"
-codex mcp add blood -- "$tools/server/bin/blood-language-server" --mcp --root "$PWD" \
-  --blood "$tools/compiler/bin/blood" \
-  --bloodier "$tools/formatter/bin/bloodier"
+mkdir -p "$(dirname "$tools")"
+nix build 'github:thehumanworks/blood-language-server?dir=agent' --out-link "$tools"
+codex mcp add blood -- "$tools/bin/blood-mcp" --root "$PWD"
 ```
 
-This registers the project for the active Codex configuration. Use `codex mcp remove blood` to unregister it. To reproduce a specific build, append `/<commit>` to each GitHub repository URL before the `#` if present. The server and compiler should come from the same revision.
+This registers the project for the active Codex configuration. Any stdio MCP client can launch the same `blood-mcp --root /absolute/project` command. It exposes diagnostics, native lint and format previews. Append `--allow-write` only to enable reviewed formatting. Use `codex mcp remove blood` to unregister the entry. The output link protects the package from garbage collection.
+
+To reproduce a specific build, insert `/<commit>` before `?dir=agent`. From a server checkout, use `nix build ./agent`. The same `bin` directory also contains the independent `blood-language-server`, `blood` and `bloodier` executables. For local analysis alone or a different tool selection, build the default flake and use [individual server flags](mcp.md#start-with-a-trusted-project).
 
 ### Home Manager
 

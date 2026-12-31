@@ -35,7 +35,7 @@ Each flag works independently. The compiler must be Blood 0.0.28. It checks open
 
 ## Coding agents
 
-[Use the MCP server](docs/mcp.md) for language feedback in Codex or another stdio MCP client. Run the following from a trusted Blood project with the server, Blood 0.0.28 and Bloodier 0.2.0 installed. It registers that fixed project in the active Codex configuration. The [Nix setup](docs/nix.md#agent-tools) includes an optional compiler package and Home Manager registration.
+[Use the MCP server](docs/mcp.md) for language feedback in Codex or another stdio MCP client. Run the following from a trusted Blood project with the server, Blood 0.0.28 and Bloodier 0.2.0 installed. It registers that fixed project in the active Codex configuration. The [Nix setup](docs/nix.md#agent-tools) offers a single `blood-mcp` launcher with both tools pinned, or per-user Home Manager registration.
 
 ```sh
 codex mcp add blood -- "$(command -v blood-language-server)" --mcp --root "$PWD" \

@@ -41,6 +41,8 @@ npm run smoke:codex
 
 Both scripts work with just local analysis if you omit the optional environment variables. Set `BLOOD_SERVER_EXECUTABLE` to an absolute path to test an installed command. The [benchmark](scripts/benchmark-mcp.mjs) times an SDK connection, alternating good and broken edits, and configured external tools. The [Codex smoke test](scripts/codex-mcp.mjs) needs `codex app-server --stdio` on PATH. It creates a temporary Codex home, points model traffic at a local unused port and uses tool calls in an ephemeral thread. It starts no model turn. With Bloodier configured, it tests preview, stale refusal and authorized writes to a disposable project.
 
+Run `nix flake check ./agent --no-update-lock-file` to test the optional `blood-mcp` launcher with an empty PATH. For an integration upgrade, update the Bloodier commit in `agent/flake.nix` and the corresponding CI reference, regenerate `agent/flake.lock` with `nix flake lock ./agent` and check both flakes. After updating root flake inputs, check that the agent lock still follows the intended Nixpkgs and Home Manager revisions.
+
 When updating the MCP SDK, exercise tool discovery and response schemas under both protocol versions. When changing the compiler pin, review the [compiler package](nix/compiler.nix), CI download hashes, native lint envelopes, exit statuses, coordinates, dependency settings and workspace behavior. Check that errors and partial results cannot be mistaken for a fully checked project.
 
 ## Making changes

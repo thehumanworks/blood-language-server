@@ -6,7 +6,9 @@ An agent can check an edit before saving, run native lint on the saved project a
 
 Install [Blood Language Server 0.2.0](../README.md#install-and-start) using the npm tarball or [Nix](nix.md#agent-tools). Use a separate server process per project. Select the directory containing `workspace.blood` for a workspace or `package.blood` for a standalone package. Local diagnostics also work in a directory with no manifest, with limited coverage.
 
-For [Codex CLI](https://developers.openai.com/codex/mcp/), run the following from that directory. The command stores a server entry named `blood` in your Codex configuration. Its root stays fixed even if you later use Codex in another directory. Use a dedicated configuration or different server names for different projects.
+If you use Nix, the [single-build launcher](nix.md#try-it-without-switching-profiles) gives you `blood-mcp --root /absolute/project` with both tools already configured.
+
+For [Codex CLI](https://developers.openai.com/codex/mcp/) with separate installations, run the following from that directory. The command stores a server entry named `blood` in your Codex configuration. Its root stays fixed even if you later use Codex in another directory. Use a dedicated configuration or different server names for different projects.
 
 ```sh
 codex mcp add blood -- "$(command -v blood-language-server)" --mcp --root "$PWD" \
