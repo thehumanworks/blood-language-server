@@ -8,6 +8,14 @@ The [reader](../src/rpc.ts) separates ASCII headers from UTF-8 JSON. A missing o
 
 [Negotiation](../src/features.ts) chooses the first supported position encoding and falls back to UTF-16. The server accepts sequential incremental edits and full replacements. It advertises rename preparation, literal code actions, semantic tokens and formatting according to client capability and launcher configuration. It downgrades outline and completion kinds for older clients, uses flat or nested symbols, and emits versioned workspace edits when supported. Signature label offsets always count UTF-16 units.
 
+## One agent connection
+
+A separate [stdio entry point](../src/mcp/server.ts) loads the MCP SDK only when requested. It advertises local diagnostics and the specific native operations authorized at launch. See [the design decision](mcp-design.md) for the trade-offs and [the tool contract](mcp.md) for examples, limits and status values.
+
+A session serializes tool calls in arrival order. Each waiting call holds a ticket that cancellation removes immediately. Active calls keep their slot through cleanup. EOF and shutdown abort work before releasing the parser worker. Formatters and lint use [bounded subprocesses](../src/tool-process.ts) with private process groups on Linux and macOS. This lets cancellation reach ordinary worker processes launched through wrappers.
+
+[Local checks](../src/mcp/analysis.ts) reuse the editor workspace and semantic index. Each call owns a temporary overlay that closes in a `finally` block. A fresh inventory check precedes package-wide results. [Native lint](../src/mcp/lint.ts) has a separate saved-project contract and compares the visible inventory before and after the compiler runs. [Formatting](../src/mcp/format.ts) passes source on stdin and delegates disk replacement to Bloodier after checking both the original bytes and proposed output. The launcher selects a fixed root and absolute tools. Requests cannot supply arbitrary executables, shell arguments or replacement bytes to the write operation.
+
 ## Ownership and freshness
 
 Every accepted open or change replaces the corresponding immutable [text snapshot](../src/text.ts). The editor's original URI remains the public identity for that overlay. Disk identity uses a canonical workspace directory, including aliases such as `/var` and `/private/var` on macOS. Closed files use canonical URIs. Disallowing two open aliases for one file prevents a rename from mixing two versions of the same document.

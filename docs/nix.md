@@ -47,7 +47,7 @@ Each module has a `blood-language-server` alias alongside `default`. The compati
 
 ### Optional tools for trusted projects
 
-The server works without Blood or Bloodier. To enable an external tool, pass its package to the module. This example assumes your package set already provides `blood` and `bloodier`. Either line can be omitted.
+The server works without Blood or Bloodier. To enable an external tool, pass its package to the module. This example assumes your package set already provides `blood` and `bloodier`. See [agent tools](#agent-tools) for explicit flake packages. Either line can be omitted.
 
 ```nix
 { pkgs, ... }:
@@ -77,6 +77,62 @@ Set `programs.blood-language-server.package` to override the server package. It 
 
 Alternatively, add `blood-lsp.overlays.default` to `nixpkgs.overlays` to expose `pkgs.blood-language-server`. Without flakes, run `nix-build` with a compatible `<nixpkgs>` or import `./nix/home-manager.nix` or `./nix/nixos.nix` from the checkout.
 
+## Agent tools
+
+The [MCP guide](mcp.md) covers the tool inputs, review workflow and trust boundary. The server's default package includes local diagnostics. For native lint or compiler-backed editor diagnostics, the flake also offers `blood-compiler`. It installs the [upstream Blood 0.0.28 binary release](https://github.com/anomalyco/blood/releases/tag/v0.0.28) and standard library for the selected system. Each download is hash-pinned. Linux uses the Nix store dynamic loader. Bloodier stays separately packaged.
+
+### Try it without switching profiles
+
+Run these commands from the trusted Blood project. The output links keep the executables available across Nix garbage collections. Pick a new directory if these link names are already in use.
+
+```sh
+tools="$HOME/.local/share/blood-agent"
+mkdir -p "$tools"
+nix build github:thehumanworks/blood-language-server --out-link "$tools/server"
+nix build github:thehumanworks/blood-language-server#blood-compiler --out-link "$tools/compiler"
+nix build github:thehumanworks/bloodier --out-link "$tools/formatter"
+codex mcp add blood -- "$tools/server/bin/blood-language-server" --mcp --root "$PWD" \
+  --blood "$tools/compiler/bin/blood" \
+  --bloodier "$tools/formatter/bin/bloodier"
+```
+
+This registers the project for the active Codex configuration. Use `codex mcp remove blood` to unregister it. To reproduce a specific build, append `/<commit>` to each GitHub repository URL before the `#` if present. The server and compiler should come from the same revision.
+
+### Home Manager
+
+For a declarative setup, add `inputs.bloodier.url = "github:thehumanworks/bloodier";` to your flake alongside `blood-lsp` and include `bloodier` in its `outputs` arguments. This example requires Home Manager with `programs.mcp` and Codex MCP integration. Choose your own absolute project path.
+
+```nix
+modules = [
+  blood-lsp.homeModules.default
+  ({ config, pkgs, ... }:
+    let
+      system = pkgs.stdenv.hostPlatform.system;
+    in {
+      programs.blood-language-server = {
+        enable = true;
+        bloodPackage = blood-lsp.packages.${system}.blood-compiler;
+        bloodierPackage = bloodier.packages.${system}.default;
+        mcp = {
+          enable = true;
+          root = config.home.homeDirectory + "/Projects/example";
+          allowWrite = false;
+        };
+      };
+      programs.codex = {
+        enable = true;
+        enableMcpIntegration = true;
+      };
+    })
+];
+```
+
+The Home Manager module registers `programs.mcp.servers.blood` only when `mcp.enable` is true. This is a shared entry for clients that import Home Manager's MCP settings. Omit the Codex block if another client consumes those settings. Choose either Home Manager or the CLI to manage this entry. Setting `mcp.allowWrite = true` requires `bloodierPackage` and enables the guarded write operation for clients of this entry. Use Bloodier 0.2.0 or later.
+
+### NixOS
+
+The NixOS module installs the same command and can supply both companion packages. Register the command with the individual user's agent harness. In either module, `config.programs.blood-language-server.finalPackage` is the installed package including the optional tool paths. For a system wrapper configured with both tools, the complete read-only server command is `/run/current-system/sw/bin/blood-language-server --mcp --root /absolute/project`. Server registration and write access remain per-client choices.
+
 ## Development
 
 ```sh
@@ -91,4 +147,4 @@ The development shell supplies Git, Node.js, npm, Python, uv and nixfmt. On Linu
 
 Nix fetches the locked sources and tooling on first use. The package builds TypeScript offline using integrity hashes from `package-lock.json`, omitting the Biome linter and its platform binaries. It verifies the vendored parser, runs the server tests and exercises the installed command over stdio with an empty PATH. Tests requiring real companion tools skip in this isolated build.
 
-`nix flake check` also checks Nix formatting, evaluates Home Manager and, on Linux, NixOS configurations, and tests the generated wrappers. It does not activate these configurations.
+`nix flake check` also checks Nix formatting, evaluates Home Manager and, on Linux, NixOS configurations, and tests the generated wrappers. It parses the generated Codex configuration and checks MCP lint through the pinned native compiler with an empty PATH. These tests do not activate any configuration.

@@ -33,6 +33,18 @@ blood-language-server --stdio \
 
 Each flag works independently. The compiler must be Blood 0.0.28. It checks open buffers under the first local root and can read project dependencies, manifests and caches. [Bloodier](https://github.com/thehumanworks/bloodier) receives the current document on stdin. Both tools run with the editor's permissions. Workspace configuration cannot select executables.
 
+## Coding agents
+
+[Use the MCP server](docs/mcp.md) for language feedback in Codex or another stdio MCP client. Run the following from a trusted Blood project with the server, Blood 0.0.28 and Bloodier 0.2.0 installed. It registers that fixed project in the active Codex configuration. The [Nix setup](docs/nix.md#agent-tools) includes an optional compiler package and Home Manager registration.
+
+```sh
+codex mcp add blood -- "$(command -v blood-language-server)" --mcp --root "$PWD" \
+  --blood "$(command -v blood)" \
+  --bloodier "$(command -v bloodier)"
+```
+
+`blood_diagnostics` checks a saved file or an unsaved edit. `blood_lint` runs the native compiler on saved code and `blood_format` previews Bloodier output. Omit either optional executable flag and value to disable that integration. A fourth tool, `blood_apply_format`, is available only with `--allow-write` and a configured formatter. It checks that the saved input and proposed output still match the preview.
+
 ## Try it
 
 Open [examples/greetings](examples/greetings) as a project. Hover over `greet` in the test to see the other file's signature and documentation. Jump to the definition, list references, or rename it to `welcome` to preview edits in both files. In the definition, select `$name` to try the interpolation refactoring. If you enabled the compiler, changing the argument to `true` in the test should produce a type error before you save.
@@ -109,7 +121,7 @@ const use = index.resolveAt(uri, source.lastIndexOf("x"))
 if (use?.symbol) console.log(index.references(use.symbol.id, true))
 ```
 
-Use [`serve`](src/stdio.ts) with Node byte streams to embed an LSP session. The lower-level APIs expose parsing, semantic lookup, completion, signatures, actions, tokens and formatting. See [architecture and limits](docs/architecture.md) for snapshot ownership, lifecycle and capability negotiation.
+Use [`serve`](src/stdio.ts) with Node byte streams to embed an LSP session. Import [`serveMcp`](src/mcp/server.ts) from `blood-language-server/mcp` to serve an agent harness. The lower-level APIs expose parsing, semantic lookup, completion, signatures, actions, tokens and formatting. See [architecture and limits](docs/architecture.md) for snapshot ownership, lifecycle and capability negotiation.
 
 ## Limits and verification
 

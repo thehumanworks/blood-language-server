@@ -16,7 +16,7 @@ npm run smoke
 
 ## Optional checks
 
-Use trusted absolute executable paths for compiler and formatter integration. The test harness creates disposable projects. Several tests run the Blood VM, exercise native overlay diagnostics and compare proposed edits to the compiler's rewrite command. No tool path is inferred from a checked-out project.
+Use trusted absolute executable paths to Blood 0.0.28 and Bloodier 0.2.0 for compiler and formatter integration. The test harness creates disposable projects. Several tests run the Blood VM, exercise native overlay diagnostics and compare proposed edits to the compiler's rewrite command. No tool path is inferred from a checked-out project.
 
 ```sh
 BLOOD_BIN="$(command -v blood)" \
@@ -25,7 +25,23 @@ uv run --locked --script spec/coordinates.py
 npm run bench
 ```
 
-`npm run smoke` packs a tarball and installs it in a temporary consumer with an empty cache, networking disabled in npm, install scripts disabled and only Node on the execution path. The smoke test checks the program mode, bundled licenses, ESM import and stdio session. To produce your own archive run `npm pack`. CI builds a downloadable archive without publishing to a registry.
+`npm run smoke` packs a tarball and installs it in a temporary consumer with an empty cache, networking disabled in npm, install scripts disabled and only Node on the execution path. The smoke test checks the program mode, bundled licenses, ESM imports, editor session and a dependency-free MCP stdio exchange. To produce your own archive run `npm pack`. CI builds a downloadable archive without publishing to a registry.
+
+### Agent harness checks
+
+`npm test` exercises MCP with the official TypeScript SDK, including both supported protocol versions. The Node 24 jobs also build and install an independently pinned Bloodier tarball and test with native Blood. Node 22 verifies independent operation. The [MCP guide](docs/mcp.md) explains what each tool reports.
+
+```sh
+npm run build
+export BLOOD_BIN="$(command -v blood)"
+export BLOODIER_EXECUTABLE="$(command -v bloodier)"
+npm run bench:mcp
+npm run smoke:codex
+```
+
+Both scripts work with just local analysis if you omit the optional environment variables. Set `BLOOD_SERVER_EXECUTABLE` to an absolute path to test an installed command. The [benchmark](scripts/benchmark-mcp.mjs) times an SDK connection, alternating good and broken edits, and configured external tools. The [Codex smoke test](scripts/codex-mcp.mjs) needs `codex app-server --stdio` on PATH. It creates a temporary Codex home, points model traffic at a local unused port and uses tool calls in an ephemeral thread. It starts no model turn. With Bloodier configured, it tests preview, stale refusal and authorized writes to a disposable project.
+
+When updating the MCP SDK, exercise tool discovery and response schemas under both protocol versions. When changing the compiler pin, review the [compiler package](nix/compiler.nix), CI download hashes, native lint envelopes, exit statuses, coordinates, dependency settings and workspace behavior. Check that errors and partial results cannot be mistaken for a fully checked project.
 
 ## Making changes
 

@@ -8,7 +8,7 @@ Let the effective source for URI u be its open overlay, or its last observed dis
 
 Within a snapshot, syntax and semantic spans are half-open UTF-16 code-unit ranges. Legal boundaries exclude the interior of a Unicode scalar or CRLF. The inverse image of a valid wire position under the agreed encoding contains exactly one legal boundary. LF, CR and CRLF end a line and cannot form part of a semantic token. Header lengths count UTF-8 bytes. Signature parameter label offsets count UTF-16 units independently of the position encoding.
 
-The workspace is a set of roots, manifest boundaries, overlay snapshots and their disk dependencies. Publish a parser result only if the same source object is still current. A close must release overlay ownership, clear diagnostics and re-read the file if it remains in the workspace. A disk read never overwrites an open overlay. Opening, changing, closing, saving, replacing a root or observing a disk update invalidates dependent asynchronous results. Compiler jobs require the same backend instance, a completed synchronization barrier and an unchanged input generation. A failed child or a timeout cannot discard the local index. The server never writes source files. A client decides when to apply a returned edit.
+The workspace is a set of roots, manifest boundaries, overlay snapshots and their disk dependencies. Publish a parser result only if the same source object is still current. A close must release overlay ownership, clear diagnostics and re-read the file if it remains in the workspace. A disk read never overwrites an open overlay. Opening, changing, closing, saving, replacing a root or observing a disk update invalidates dependent asynchronous results. Compiler jobs require the same backend instance, a completed synchronization barrier and an unchanged input generation. A failed child or a timeout cannot discard the local index. In LSP mode, the client applies returned edits and the server never writes source files. The separate [MCP contract](../docs/mcp-design.md) permits a guarded Bloodier write only with explicit launcher authorization.
 
 ## Language contract
 
@@ -24,6 +24,7 @@ Run the standard-library models with `npm run spec` using Python 3.10+ and Node 
 
 | Model                        | Checked property and scope                                                                                                                    |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [mcp.mjs](mcp.mjs)           | All 128 abstract traces of permission, preview, source and settings changes. Single-sided checks must admit stale writes.                     |
 | [wire.mjs](wire.mjs)         | All chunk boundaries of one framed stream including two distinct ID types                                                                     |
 | [session.py](session.py)     | Reachability closure for two documents, four versions, two texts and a pending job with arbitrary close, reopen, disk and cancellation events |
 | [positions.py](positions.py) | Every string of length 0 through 4 over four scalar widths plus CR and LF, for UTF-8, UTF-16 and UTF-32                                       |
