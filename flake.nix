@@ -44,6 +44,10 @@
         blood-language-server = final.callPackage ./nix/package.nix { };
       };
 
+      nixosModules = withDefault (import ./nix/nixos.nix);
+      homeModules = withDefault (import ./nix/home-manager.nix);
+      homeManagerModules = self.homeModules;
+
       devShells = eachSystem (
         system:
         let
@@ -73,6 +77,15 @@
             ${lib.getExe pkgs.nixfmt} --check ${./flake.nix} ${./default.nix} ${./nix}/*.nix
             touch "$out"
           '';
+        }
+        // import ./nix/checks.nix {
+          inherit
+            self
+            pkgs
+            nixpkgs
+            home-manager
+            system
+            ;
         }
       );
     };
