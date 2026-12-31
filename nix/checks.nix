@@ -92,6 +92,27 @@ in
 {
   home-manager = check "home-manager" (settings: (home settings { }).home.packages);
 
+  native-mcp =
+    let
+      client = home {
+        enable = true;
+        bloodPackage = self.packages.${system}.blood-compiler;
+      } { };
+      command = lib.getExe' client.programs.blood-language-server.finalPackage name;
+    in
+    pkgs.runCommand "blood-mcp-native-lint" { } ''
+      export HOME="$TMPDIR/home"
+      mkdir -p "$HOME" project
+      cd project
+      echo 'Package { name: "example", src: "." }' > package.blood
+      echo 'pub fn f(x: bool) -> bool { let unused = 1u64; x }' > lib.blood
+      ${pkgs.nodejs_24}/bin/node --input-type=module <<'JS'
+      import {checkMcp} from "${../scripts/installed-mcp.mjs}";
+      await checkMcp("${command}", process.cwd(), {HOME: process.env.HOME, PATH: ""}, "${server.version}", true);
+      JS
+      touch "$out"
+    '';
+
   mcp =
     let
       root = "/work/Blood example";

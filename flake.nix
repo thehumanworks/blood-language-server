@@ -25,7 +25,14 @@
     in
     {
       packages = eachSystem (
-        system: withDefault (nixpkgs.legacyPackages.${system}.callPackage ./nix/package.nix { })
+        system:
+        let
+          inherit (nixpkgs.legacyPackages.${system}) callPackage;
+        in
+        withDefault (callPackage ./nix/package.nix { })
+        // {
+          blood-compiler = callPackage ./nix/compiler.nix { };
+        }
       );
 
       apps = eachSystem (

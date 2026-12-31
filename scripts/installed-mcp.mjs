@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 
-export async function checkMcp(command, cwd, env, version) {
+export async function checkMcp(command, cwd, env, version, withCompiler = false) {
   const child = spawn(command, ["--mcp", "--root", cwd], {
     cwd,
     env,
@@ -39,7 +39,7 @@ export async function checkMcp(command, cwd, env, version) {
     const { tools } = await call(2, "tools/list", {});
     assert.deepEqual(
       tools.map((tool) => tool.name),
-      ["blood_diagnostics"],
+      withCompiler ? ["blood_diagnostics", "blood_lint"] : ["blood_diagnostics"],
     );
     const result = await call(3, "tools/call", {
       name: "blood_diagnostics",
@@ -49,6 +49,15 @@ export async function checkMcp(command, cwd, env, version) {
     assert.equal(result.structuredContent.status, "issues");
     assert(result.structuredContent.diagnostics.some((issue) => issue.code.startsWith("syntax.")));
     assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+    if (withCompiler) {
+      const lint = await call(4, "tools/call", {
+        name: "blood_lint",
+        arguments: { path: "lib.blood" },
+      });
+      assert(!lint.isError, JSON.stringify(lint.content));
+      assert.equal(lint.structuredContent.status, "findings");
+      assert(lint.structuredContent.findings.some((issue) => issue.rule === "unused_local"));
+    }
   } finally {
     child.stdin.end();
     assert.deepEqual(await closed, [0, null]);
