@@ -18,6 +18,36 @@ export function fromCompiler(source: Text, range: Range): Range {
   return source.range(compilerText(source).span(range));
 }
 
+interface LocalDiagnostic {
+  severity: 1 | 2;
+  code: string;
+  message: string;
+  source: "blood-language-server";
+  range: Range;
+}
+
+export function localDiagnostics(doc: Document, duplicates: readonly SemanticSymbol[]) {
+  const local = (doc.summary?.diagnostics ?? []).map(
+    (issue): LocalDiagnostic => ({
+      severity: issue.code === "syntax.limit" ? 2 : 1,
+      message: issue.message,
+      source: "blood-language-server",
+      code: issue.code,
+      range: doc.source.range(issue),
+    }),
+  );
+  for (const symbol of duplicates.slice(0, 100)) {
+    local.push({
+      severity: 1,
+      code: "duplicate_definition",
+      source: "blood-language-server",
+      range: doc.source.range(symbol.selection),
+      message: `Duplicate definition of ${symbol.qualifiedName} in this package`,
+    });
+  }
+  return local;
+}
+
 export class Reports {
   private readonly published = new Map<string, string>();
   private native: ReadonlyMap<string, readonly Diagnostic[]> = new Map();
@@ -47,24 +77,7 @@ export class Reports {
         range: fromCompiler(doc.source, range),
       }),
     );
-    const local = (doc.summary?.diagnostics ?? []).map(
-      (issue): Diagnostic => ({
-        severity: issue.code === "syntax.limit" ? 2 : 1,
-        message: issue.message,
-        source: "blood-language-server",
-        code: issue.code,
-        range: doc.source.range(issue),
-      }),
-    );
-    for (const symbol of this.duplicates(doc.uri).slice(0, 100)) {
-      local.push({
-        severity: 1,
-        code: "duplicate_definition",
-        source: "blood-language-server",
-        range: doc.source.range(symbol.selection),
-        message: `Duplicate definition of ${symbol.qualifiedName} in this package`,
-      });
-    }
+    const local = localDiagnostics(doc, this.duplicates(doc.uri));
     // Prefer the compiler's diagnostic when both parsers flag the same line.
     return compiler.concat(
       local.filter(

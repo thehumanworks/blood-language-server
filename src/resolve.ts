@@ -90,6 +90,15 @@ export class SemanticIndex {
     return typeFor(this.world, owner, spelling);
   }
 
+  /** Collection can hit its own limits even when a file has valid syntax. */
+  packageComplete(uri: string): boolean {
+    const file = this.files.get(uri);
+    if (!file) return false;
+    for (const other of this.files.values())
+      if (other.packageId === file.packageId && !other.complete) return false;
+    return true;
+  }
+
   /** Each actual declaration in a same-package collision, including the first. */
   duplicateDeclarations(uri: string): readonly SemanticSymbol[] {
     const file = this.files.get(uri);

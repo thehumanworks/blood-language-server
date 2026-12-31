@@ -347,7 +347,7 @@ export class Workspace {
     });
   }
 
-  close(uri: string): boolean {
+  close(uri: string, mode: "refresh" | "pause" = "refresh"): boolean {
     if (this.aliases.delete(uri) && !this.openFiles.has(uri)) {
       this.epoch++;
       this.updateCompleteness();
@@ -364,7 +364,13 @@ export class Workspace {
     const path = this.key(uri);
     this.keys.delete(uri);
     if (path) this.owners.delete(path);
-    if (this.contains(uri)) this.refresh();
+    // A one-shot client will rescan on its next request. Do not leave the
+    // old scan running or start another while that client is idle.
+    if (mode === "pause") {
+      this.scanning.abort();
+      this.settled = false;
+      this.updateCompleteness();
+    } else if (this.contains(uri)) this.refresh();
     else this.updateCompleteness();
     return true;
   }
@@ -555,9 +561,20 @@ export class Workspace {
     return syntax;
   }
 
-  duplicates(uri: string): readonly SemanticSymbol[] {
+  coverageIssue(uri: string): string | undefined {
+    if (!this.settled) return "Project indexing did not finish";
+    if (this.inventory.incomplete) return this.inventory.incomplete;
+    if (this.policy.issue) return this.policy.issue;
+    if (!this.complete) return "Incomplete syntax or unverified project membership";
+    if (!this.index.packageComplete(uri)) return "Incomplete semantic index for this package";
+  }
+
+  duplicates(uri: string, scope: "document" | "package" = "package"): readonly SemanticSymbol[] {
     const symbols = this.index.duplicateDeclarations(uri);
-    if (!symbols.length || (this.settled && !this.policy.issue && !this.inventory.incomplete))
+    if (
+      !symbols.length ||
+      (scope === "package" && this.settled && !this.policy.issue && !this.inventory.incomplete)
+    )
       return symbols;
     // Detached scripts can share global names. Only diagnose local collisions.
     const names = new Map<string, number>();
