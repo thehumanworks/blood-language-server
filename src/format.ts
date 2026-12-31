@@ -62,6 +62,7 @@ export async function formatSource(
 export function formatterError(code: number, stderr: string) {
   const detail = stderr
     .slice(0, 1024)
+    .toWellFormed()
     .replace(/[\p{Cc}\p{Cf}]/gu, " ")
     .trim();
   return new Error(`Bloodier failed (${code}) ${detail}`.trim());

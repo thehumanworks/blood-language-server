@@ -94,6 +94,35 @@ for (const modern of [false, true]) {
     await call("blood_diagnostics", { path: name, executable: helper }, true);
     assert.equal((await call("blood_diagnostics", { path: name })).status, "clean");
   });
+
+  test(`MCP ${modern ? "2026" : "2025"} releases cancelled queue slots while another call is busy`, async (t) => {
+    const { root } = project(t);
+    const { client, call } = await session(t, root, ["--bloodier", helper], modern);
+    const running = new AbortController();
+    const waiting = new AbortController();
+    const hang = (signal: AbortSignal) =>
+      client.callTool(
+        { name: "blood_format", arguments: { path: "hang.blood", text: source } },
+        { signal },
+      );
+    const active = assert.rejects(hang(running.signal), /cancel active/);
+    const queued = Promise.all(
+      Array.from({ length: 7 }, () => assert.rejects(hang(waiting.signal), /cancel queued/)),
+    );
+    const full = await call("blood_diagnostics", { path: name }, true);
+    assert.match(String(full.error), /queue is full/);
+    waiting.abort(Error("cancel queued"));
+    await queued;
+    // The replacement request arrives before cancellation of the active job.
+    const fresh = client.callTool({ name: "blood_diagnostics", arguments: { path: name } });
+    await client.listTools();
+    running.abort(Error("cancel active"));
+    await active;
+    const result = await fresh;
+    assert(!result.isError, JSON.stringify(result.content));
+    assert(record(result.structuredContent));
+    assert.equal(result.structuredContent.status, "clean");
+  });
 }
 
 test("MCP startup refuses ambiguous modes, absent roots and unconfigured writes", () => {

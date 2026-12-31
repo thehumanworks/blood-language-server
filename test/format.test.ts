@@ -3,11 +3,17 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import type { TextEdit } from "vscode-languageserver-protocol";
-import { formatDocument, replacement } from "../src/format.js";
+import { formatDocument, formatterError, replacement } from "../src/format.js";
 import { type Overlay, Text } from "../src/text.js";
 
 const runner = { executable: resolve("test/fixtures/format.mjs") };
 const options = { insertSpaces: true, tabSize: 2 };
+
+test("formatter errors preserve well-formed Unicode when clipping long messages", () => {
+  const error = formatterError(2, `x${"🩸".repeat(600)}`);
+  assert(error.message.isWellFormed());
+  assert(error.message.length < 1100);
+});
 
 function document(name: string, text = 'fn f(){ "🎹" }'): Overlay {
   const uri = pathToFileURL(resolve(`${name}.blood`)).href;

@@ -58,7 +58,9 @@ export function runTool(executable: string, args: string[], options: RunOptions)
       child.stdin.destroy();
       child.stdout.destroy();
       child.stderr.destroy();
-      if (group && child.pid && child.exitCode === null && child.signalCode === null) {
+      // A wrapper can already have exited while a worker in its group
+      // still owns the pipes. The job stays live until the close event.
+      if (group && child.pid) {
         try {
           process.kill(-child.pid, "SIGKILL");
           return;

@@ -39,20 +39,52 @@ const readOnly = { readOnlyHint: true, openWorldHint: false };
 class Session {
   private readonly stop = new AbortController();
   private analysis?: Analysis;
-  private pending = 0;
-  private tail = Promise.resolve();
+  private readonly waiting = new Set<() => void>();
+  private busy: PromiseWithResolvers<void> | undefined;
 
   constructor(private readonly options: McpOptions) {}
+
+  private async acquire(signal: AbortSignal) {
+    signal.throwIfAborted();
+    if (!this.busy) {
+      this.busy = Promise.withResolvers<void>();
+      return;
+    }
+    // One running call and at most seven waiting. Drop a cancelled waiter
+    // immediately, even if the active compiler job takes the full timeout.
+    if (this.waiting.size >= 7)
+      throw Error("Blood tool queue is full. Retry after an earlier call finishes.");
+    const ticket = Promise.withResolvers<void>();
+    const cancel = () => {
+      if (this.waiting.delete(ticket.resolve)) ticket.reject(signal.reason);
+    };
+    this.waiting.add(ticket.resolve);
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      await ticket.promise;
+    } finally {
+      signal.removeEventListener("abort", cancel);
+    }
+  }
+
+  private release() {
+    const next = this.waiting.values().next().value;
+    if (next) {
+      this.waiting.delete(next);
+      next();
+    } else {
+      this.busy?.resolve();
+      this.busy = undefined;
+    }
+  }
 
   private async run<T extends Record<string, unknown>>(
     request: AbortSignal,
     task: (signal: AbortSignal) => Promise<T>,
   ) {
-    if (this.pending >= 8)
-      throw Error("Blood tool queue is full. Retry after an earlier call finishes.");
-    ++this.pending;
     const signal = AbortSignal.any([request, this.stop.signal, AbortSignal.timeout(35_000)]);
-    const result = this.tail.then(async () => {
+    await this.acquire(signal);
+    try {
       signal.throwIfAborted();
       const data = await task(signal);
       signal.throwIfAborted();
@@ -60,16 +92,8 @@ class Session {
         structuredContent: data,
         content: [{ type: "text" as const, text: JSON.stringify(data) }],
       };
-    });
-    // Always release the next request, including after timeouts and errors.
-    this.tail = result.then(
-      () => {},
-      () => {},
-    );
-    try {
-      return await result;
     } finally {
-      --this.pending;
+      this.release();
     }
   }
 
@@ -165,7 +189,7 @@ class Session {
 
   async dispose() {
     this.stop.abort();
-    await this.tail;
+    await this.busy?.promise;
     await this.analysis?.dispose();
   }
 }
