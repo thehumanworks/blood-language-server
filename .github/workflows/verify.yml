@@ -60,6 +60,24 @@ jobs:
           mkdir "$RUNNER_TEMP/blood-dist"
           tar xzf "$archive" -C "$RUNNER_TEMP/blood-dist"
           echo "BLOOD_BIN=$RUNNER_TEMP/blood-dist/blood" >> "$GITHUB_ENV"
+      # Node 22 runs in isolation. Node 24 also exercises the public format
+      # contract against an independently built, installed Bloodier tarball.
+      - name: Fetch Bloodier 0.2.0 for interoperability tests
+        if: matrix.node == 24
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: thehumanworks/bloodier
+          ref: d454a550e4404e42b5780ff7205046895934a166
+          path: .formatter
+      - name: Install the pinned formatter offline from its package
+        if: matrix.node == 24
+        working-directory: .formatter
+        run: |
+          npm ci --ignore-scripts
+          npm pack
+          npm install --offline --global --ignore-scripts --prefix "$RUNNER_TEMP/formatter" ./bloodier-0.2.0.tgz
+          echo "BLOODIER_EXECUTABLE=$RUNNER_TEMP/formatter/bin/bloodier" >> "$GITHUB_ENV"
       - run: npm test
       - run: npm run stress -- 250
       - run: npm run smoke

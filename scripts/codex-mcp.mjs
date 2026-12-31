@@ -70,6 +70,12 @@ async function run(home) {
   writeFileSync(
     join(home, "config.toml"),
     `check_for_update_on_startup = false
+# Keep any model connection prewarming local. The test never starts a turn.
+model_provider = "localtest"
+[model_providers.localtest]
+name = "Local test"
+base_url = "http://127.0.0.1:1/v1"
+wire_api = "responses"
 [analytics]
 enabled = false
 [mcp_servers.blood]
