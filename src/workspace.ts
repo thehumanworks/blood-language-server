@@ -217,13 +217,13 @@ export class Workspace {
     try {
       if (doc.invalid && !changes.some((change) => !("range" in change)))
         throw Error("Unsynchronized");
-      source = doc.source.apply(changes);
+      source = doc.source.apply(changes, 64 * 1024 * 1024);
     } catch {
       this.replace(
         uri,
         version,
         doc.source,
-        "Invalid edit sequence. Send the full text or reopen this document.",
+        "Invalid or oversized edit sequence. Send the full text or reopen this document.",
       );
       return true;
     }

@@ -141,23 +141,40 @@ export class Text {
     return offset;
   }
 
-  /** Apply sequential range edits transactionally. A final full edit supersedes its prefix. */
-  apply(changes: readonly TextDocumentContentChangeEvent[]): Text {
+  /** Apply one notification transactionally. Discard the prefix before the last full edit. */
+  apply(changes: readonly TextDocumentContentChangeEvent[], maxWork = Infinity): Text {
     let result: Text = this;
     const lastFull = changes.findLastIndex((change) => !("range" in change));
     for (let i = Math.max(0, lastFull); i < changes.length; i++) {
       const change = changes[i];
       if (!change || typeof change.text !== "string")
         throw new RangeError("Expected replacement text");
+      let next = change.text;
       if ("range" in change) {
-        const start = result.editOffset(change.range.start);
+        let start = result.editOffset(change.range.start);
         const end = result.editOffset(change.range.end);
         if (start > end) throw new RangeError("Reversed edit range");
-        result = new Text(
-          result.text.slice(0, start) + change.text + result.text.slice(end),
-          this.encoding,
-        );
-      } else result = new Text(change.text, this.encoding);
+        const parts = [result.text.slice(end), change.text];
+        // Editors commonly deliver a rename as many descending edits. A
+        // position strictly before the last cut is unchanged. At the cut
+        // itself an inserted LF can join a preceding CR, so rebuild there.
+        while (i + 1 < changes.length) {
+          const earlier = changes[i + 1];
+          if (!earlier || !("range" in earlier) || typeof earlier.text !== "string") break;
+          if (!isPosition(earlier.range.end) || result.offsetAt(earlier.range.end) >= start) break;
+          const stop = result.editOffset(earlier.range.end);
+          const from = result.editOffset(earlier.range.start);
+          if (from > stop) throw new RangeError("Reversed edit range");
+          parts.push(result.text.slice(stop, start), earlier.text);
+          start = from;
+          i++;
+        }
+        parts.push(result.text.slice(0, start));
+        next = parts.reverse().join("");
+      }
+      maxWork -= next.length;
+      if (maxWork < 0) throw new RangeError("Incremental edit work limit reached");
+      result = new Text(next, this.encoding);
     }
     return result;
   }

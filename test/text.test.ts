@@ -109,3 +109,21 @@ test("local paths require an unambiguous file URI", () => {
     assert.equal(localPath(uri), undefined, uri);
   }
 });
+
+test("a large descending rename uses one rebuild while adjacent CRLF edits stay ordered", () => {
+  const text = "x ".repeat(5000);
+  const source = new Text(text);
+  const edits = Array.from({ length: 5000 }, (_, i) => {
+    const start = (4999 - i) * 2;
+    return { text: "name", range: source.range({ start, end: start + 1 }) };
+  });
+  assert.equal(source.apply(edits, 25000).text, "name ".repeat(5000));
+  const at = { line: 1, character: 0 };
+  const range = { start: at, end: at };
+  const changes = [
+    { range, text: "\n" },
+    { range, text: "ok" },
+  ];
+  assert.equal(new Text("\r").apply(changes).text, "\r\nok");
+  assert.throws(() => new Text("\r").apply(changes, 5), RangeError);
+});

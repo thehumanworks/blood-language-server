@@ -62,5 +62,37 @@ def check():
     print(f"{docs} documents, {positions} positions, {spans} half-open spans")
 
 
+def check_descending():
+    """An edit leaves every legal boundary strictly before its start in place.
+
+    Strict separation is necessary. Inserting LF immediately after CR changes
+    the position at the insertion boundary into the interior of CRLF.
+    """
+    checks = 0
+    for size in range(4):
+        for chars in product("Aé界🐚\r\n", repeat=size):
+            text = "".join(chars)
+            for bits in (8, 16, 32):
+                initial = oracle(text, bits)
+                for start in range(1, len(text)+1):
+                    offset = width(text[:start],16)
+                    if offset not in initial.values():
+                        continue
+                    for end in range(start, len(text)+1):
+                        if width(text[:end],16) not in initial.values():
+                            continue
+                        for replacement in ("", "a", "📚", "\r", "\n", "\r\n"):
+                            after = oracle(text[:start]+replacement+text[end:],bits)
+                            for point, old in initial.items():
+                                if old < offset:
+                                    if after.get(point) != old:
+                                        raise AssertionError((text,start,end,replacement,bits,point))
+                                    checks += 1
+    if oracle("\r",16)[(1,0)]==oracle("\r\n",16)[(1,0)]:
+        raise AssertionError("non-strict counterexample missed")
+    return checks
+
+
 if __name__ == "__main__":
     check()
+    print(f"unchanged earlier boundaries = {check_descending()}")
