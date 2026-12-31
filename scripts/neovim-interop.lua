@@ -83,6 +83,21 @@ local function run()
   assert(#refs == 2, vim.inspect(refs))
   local open_uri = vim.uri_from_bufnr(buf)
   assert(refs[1].uri == open_uri or refs[2].uri == open_uri, vim.inspect(refs))
+  local hover = request("hover", { position = here })
+  assert(hover and vim.inspect(hover.contents):find("plus", 1, true), vim.inspect(hover))
+  local names = request("completion", { position = { line = 2, character = col + 2 } })
+  local found
+  for _, item in ipairs(names.items or names) do
+    if item.label == "plus" then found = true end
+  end
+  assert(found, "missing cross-file completion for plus")
+  local second = assert(disk[3]:find(",2", 1, true))
+  local help = request("signatureHelp", { position = { line = 2, character = second } })
+  local signature = assert(help.signatures[1], vim.inspect(help))
+  assert(#signature.parameters == 2 and (signature.activeParameter or help.activeParameter) == 1,
+    vim.inspect(help))
+  local outline = request("documentSymbol", {})
+  assert(vim.inspect(outline):find("adds", 1, true), vim.inspect(outline))
   local tokens = request("semanticTokens/full", {})
   assert(#tokens.data > 0 and #tokens.data % 5 == 0)
   -- Keep all changes in memory until the final compiler check. The compiler
@@ -113,7 +128,28 @@ local function run()
   vim.cmd([[silent %s/plus(39,/plus(40,/]])
   vim.cmd("silent write")
   check("test", "--offline")
-  print("PASS: native highlighting, cross-file LSP, incremental compiler diagnostics, Bloodier and blood test")
+
+  -- Apply one real workspace edit to an open caller and a closed definition.
+  -- Neovim loads the second buffer itself. Verify both edits before saving.
+  local call = assert(fn.searchpos("plus(", "nw"))
+  assert(call[1] > 0, "missing formatted call")
+  local position = { line = call[1] - 1, character = call[2] - 1 }
+  local range = request("prepareRename", { position = position })
+  assert(range.start.character == position.character and range["end"].character == position.character + 4,
+    vim.inspect(range))
+  local change = request("rename", { position = position, newName = "add_pair" })
+  vim.lsp.util.apply_workspace_edit(change, client.offset_encoding)
+  local definition = vim.uri_to_bufnr(location.uri or location.targetUri)
+  local function lines_for(buffer)
+    return table.concat(api.nvim_buf_get_lines(buffer, 0, -1, false), "\n")
+  end
+  assert(lines_for(buf):find("assert add_pair(40, 2) == 42", 1, true), lines_for(buf))
+  assert(lines_for(definition):find("pub fn add_pair(", 1, true), lines_for(definition))
+  assert(not lines_for(buf):find("plus", 1, true) and not lines_for(definition):find("plus", 1, true))
+  api.nvim_buf_call(definition, function() vim.cmd("silent write") end)
+  vim.cmd("silent write")
+  check("test", "--offline")
+  print("PASS: native highlighting, navigation, assistance, compiler diagnostics, Bloodier, rename and blood test")
 end
 
 local ok, err = xpcall(run, debug.traceback)
