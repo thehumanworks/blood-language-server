@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Peer } from "../build/test/peer.js";
+import { checkMcp } from "./installed-mcp.mjs";
 
 const project = fileURLToPath(new URL("../", import.meta.url));
 const cwd = mkdtempSync(join(tmpdir(), "blood consumer "));
@@ -28,13 +29,17 @@ try {
   );
   console.log(`Packed ${archive.name} at ${archive.size} bytes, ${archive.unpackedSize} unpacked`);
   for (const name of [
+    "@modelcontextprotocol/server",
+    "@modelcontextprotocol/core",
+    "@opentelemetry/api",
+    "zod",
     "web-tree-sitter",
     "vscode-languageserver-protocol",
     "vscode-jsonrpc",
     "vscode-languageserver-types",
   ]) {
     assert(archive.bundled.includes(name), `Missing bundled dependency ${name}`);
-    const license = name === "web-tree-sitter" ? "LICENSE" : "License.txt";
+    const license = name.startsWith("vscode-") ? "License.txt" : "LICENSE";
     assert(
       archive.files.some((file) => file.path === `node_modules/${name}/${license}`),
       `Missing ${name} license`,
@@ -72,6 +77,8 @@ try {
     `
     import assert from "node:assert/strict";
     import { initializeSyntax, parseSyntax } from "blood-language-server";
+    import { serveMcp } from "blood-language-server/mcp";
+    assert.equal(typeof serveMcp, "function");
     await initializeSyntax();
     const syntax = parseSyntax(${JSON.stringify(text)});
     assert.equal(syntax.complete, true);
@@ -82,6 +89,7 @@ try {
 
   const command = join(cwd, "node_modules", ".bin", "blood-language-server");
   accessSync(command, constants.X_OK);
+  await checkMcp(command, cwd, env, archive.version);
   const server = Peer.spawn(command, ["--stdio"], { cwd, env });
   try {
     const uri = pathToFileURL(join(cwd, "unsaved.blood")).href;
@@ -95,7 +103,7 @@ try {
     assert(symbols.some((symbol) => symbol.name === "answer" && symbol.location.uri === uri));
     await server.close();
     console.log(
-      `Installed ${archive.id} passed public API and stdio checks on Node ${process.version}`,
+      `Installed ${archive.id} passed public API, LSP and MCP checks on Node ${process.version}`,
     );
   } finally {
     server.kill();

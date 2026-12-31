@@ -16,6 +16,24 @@ let
   bloodPackage = pkgs.writeShellScriptBin "blood" "exit 1";
   bloodierPackage = pkgs.writeShellScriptBin "bloodier" "exit 1";
 
+  home =
+    settings: clients:
+    (home-manager.lib.homeManagerConfiguration {
+      inherit pkgs;
+      modules = [
+        { imports = [ self.homeModules.default ]; }
+        { imports = [ self.homeManagerModules.blood-language-server ]; }
+        {
+          home.username = "tester";
+          home.homeDirectory = if pkgs.stdenv.hostPlatform.isDarwin then "/Users/tester" else "/home/tester";
+          home.stateVersion = "26.05";
+          programs = clients // {
+            blood-language-server = settings;
+          };
+        }
+      ];
+    }).config;
+
   check =
     target: packagesFor:
     let
@@ -72,23 +90,62 @@ let
     '';
 in
 {
-  home-manager = check "home-manager" (
-    settings:
-    (home-manager.lib.homeManagerConfiguration {
-      inherit pkgs;
-      modules = [
-        # Different users of the module can import either alias.
-        { imports = [ self.homeModules.default ]; }
-        { imports = [ self.homeManagerModules.blood-language-server ]; }
-        {
-          home.username = "tester";
-          home.homeDirectory = if pkgs.stdenv.hostPlatform.isDarwin then "/Users/tester" else "/home/tester";
-          home.stateVersion = "26.05";
-          programs.blood-language-server = settings;
-        }
+  home-manager = check "home-manager" (settings: (home settings { }).home.packages);
+
+  mcp =
+    let
+      root = "/work/Blood example";
+      minimal = home { enable = true; } { };
+      integrated =
+        home
+          {
+            enable = true;
+            inherit bloodierPackage;
+            mcp = {
+              enable = true;
+              inherit root;
+            };
+          }
+          {
+            codex = {
+              enable = true;
+              package = null;
+              enableMcpIntegration = true;
+            };
+          };
+      configured = integrated.programs.mcp.servers.blood;
+      writer = home {
+        enable = true;
+        inherit bloodierPackage;
+        mcp = {
+          enable = true;
+          inherit root;
+          allowWrite = true;
+        };
+      } { };
+      args = [
+        "--mcp"
+        "--root"
+        root
       ];
-    }).config.home.packages
-  );
+    in
+    assert !(minimal.programs.mcp.servers ? blood);
+    assert
+      configured.command == lib.getExe' integrated.programs.blood-language-server.finalPackage name;
+    assert configured.args == args;
+    assert writer.programs.mcp.servers.blood.args == args ++ [ "--allow-write" ];
+    pkgs.runCommand "blood-mcp-home-manager" { } ''
+      config=${integrated.home.file.".codex/config.toml".source}
+      ${pkgs.python3}/bin/python3 - "$config" <<'PY'
+      import sys, tomllib
+      with open(sys.argv[1], "rb") as config:
+          server = tomllib.load(config)["mcp_servers"]["blood"]
+      assert server["command"] == "${configured.command}"
+      assert server["args"] == ${builtins.toJSON args}
+      PY
+      touch "$out"
+    '';
+
 }
 // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
   nixos = check "nixos" (

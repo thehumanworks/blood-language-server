@@ -50,6 +50,11 @@ in
       defaultText = lib.literalExpression "pkgs.callPackage ./package.nix { }";
       description = "Package providing bin/blood-language-server.";
     };
+    finalPackage = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      description = "The installed server with the configured absolute paths to companion tools.";
+    };
     bloodPackage = toolOption ''
       Blood 0.0.28 package providing bin/blood for native diagnostics.
       Only set this for trusted projects.
@@ -61,8 +66,9 @@ in
   };
 
   config = lib.mkIf cfg.enable (
-    lib.setAttrByPath packagePath [
-      (if tools == { } then cfg.package else wrapped)
-    ]
+    lib.setAttrByPath packagePath [ cfg.finalPackage ]
+    // {
+      programs.blood-language-server.finalPackage = if tools == { } then cfg.package else wrapped;
+    }
   );
 }

@@ -21,6 +21,7 @@ buildNpmPackage {
       ../src
       ../test
       ../scripts/grammar.mjs
+      ../scripts/installed-mcp.mjs
       ./stdio.mjs
       ../vendor
       ../data

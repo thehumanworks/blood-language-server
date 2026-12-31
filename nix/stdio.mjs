@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Peer } from "../build/test/peer.js";
+import { checkMcp } from "../scripts/installed-mcp.mjs";
 
 const [, , command, version] = process.argv;
 const cwd = mkdtempSync(join(tmpdir(), "blood consumer "));
@@ -19,6 +20,8 @@ assert.equal(run(["--version"]).stdout.trim(), version);
 assert.match(run(["--help"]).stdout, /--stdio/);
 assert.match(run(["--blood", "relative"], 2).stderr, /absolute executable path/);
 assert.equal(run(["--unknown"], 2).stdout, "");
+
+await checkMcp(command, cwd, env, version);
 
 const peer = Peer.spawn(command, ["--stdio"], { cwd, env });
 try {
