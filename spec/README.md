@@ -25,7 +25,7 @@ Run each Python file here with Python 3.10+ and each JavaScript model with Node 
 | Model | Checked property and scope |
 | --- | --- |
 | [wire.mjs](wire.mjs) | All chunk boundaries of one framed stream including two distinct ID types |
-| [session.py](session.py) | Reachability closure for two documents, two versions, two texts and a pending job with arbitrary close, reopen, disk and cancellation events |
+| [session.py](session.py) | Reachability closure for two documents, four versions, two texts and a pending job with arbitrary close, reopen, disk and cancellation events |
 | [positions.py](positions.py) | Every string of length 0 through 4 over four scalar widths plus CR and LF, for UTF-8, UTF-16 and UTF-32 |
 | [compiler.py](compiler.py) | Two-file sync, coalescing, startup and restart, child and epoch freshness and convergence after inputs settle |
 | [syntax.mjs](syntax.mjs) | Half-open lookup with duplicate missing tokens and projection of synthetic end-of-file repairs |

@@ -1,6 +1,6 @@
 """Model of incremental document sync and asynchronous result validity.
 
-Check the reachable graph for two document identities, one in-flight job, two
+Check the reachable graph for two document identities, one in-flight job, four
 document versions, two possible texts, one quarantined state, arbitrary event
 order and an arbitrary number of transitions. A job depends on the workspace,
 including closed files. Other jobs are independent for this safety property.
@@ -39,18 +39,18 @@ def updates(doc):
         return
     yield "close", None
     yield "stale", doc
-    if doc[0] == 2:
+    if doc[0] == 4:
         return
-    yield "invalid", (2, None)
-    yield "patch", (2, None if doc[1] is None else 1 - doc[1])
-    yield "full", (2, 0)
-    yield "full", (2, 1)
+    yield "invalid", (doc[0]+1, None)
+    yield "patch", (doc[0]+1, None if doc[1] is None else 1 - doc[1])
+    yield "full", (doc[0]+1, 0)
+    yield "full", (doc[0]+1, 1)
 
 
 def step(state, omit):
     job = state.job_version is not None
     first = state.docs[0]
-    if not job and valid(first):
+    if not job and valid(first) and all(d is None or valid(d) for d in state.docs):
         yield "begin", replace(state, job_version=first[0], same_generation=True)
     if job:
         yield "cancel", replace(state, cancelled=True)

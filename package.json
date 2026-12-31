@@ -1,0 +1,54 @@
+{
+  "name": "blood-language-server",
+  "version": "0.1.0",
+  "description": "Editor-independent language server and analysis tools for Blood",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thehumanworks/blood-language-server.git"
+  },
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "blood-language-server": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "data",
+    "vendor",
+    "docs",
+    "spec",
+    "NOTICE*"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "biome check && tsc -p tsconfig.test.json --noEmit",
+    "format": "biome check --write",
+    "spec": "node scripts/models.mjs",
+    "build:test": "tsc -p tsconfig.test.json",
+    "test": "npm run build && npm run build:test && node --test --test-concurrency=1 build/test/*.test.js",
+    "smoke": "npm run build:test && node scripts/smoke.mjs",
+    "stdlib": "node scripts/stdlib.mjs",
+    "prepack": "npm run build",
+    "grammar": "node scripts/grammar.mjs",
+    "corpus": "node scripts/corpus.mjs"
+  },
+  "dependencies": {
+    "vscode-languageserver-protocol": "3.18.7",
+    "web-tree-sitter": "0.26.13"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "22.20.8",
+    "typescript": "6.0.3"
+  }
+}
