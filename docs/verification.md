@@ -12,6 +12,30 @@ The compatibility target is Blood 0.0.28 at [revision c3b7430](https://github.co
 
 The suite at server revision `de5884a` passed all 174 tests on Linux x86-64. On macOS arm64, 173 passed and one test requiring byte-oriented filenames was skipped. Both runs used Node 24.24.0, Blood 0.0.28 and Bloodier 0.1.0. A second command, `npm run stress -- 5000`, exercised 5,000 mutated inputs with seed 1059548661. Of these, 4,750 generated incomplete trees. It checked bounds, token decoding, selection nesting, action eligibility and recovery after a deep input. This is deterministic sampling.
 
+## Agent feedback over MCP
+
+The [preview model](../spec/mcp.mjs) enumerates 128 cases with exact byte equality. Eight cases show why checking only the input would accept an unexpected layout. Twelve show why checking only the output would accept an intervening edit. The [queue model](../spec/mcp-queue.mjs) explores 7,410 states and 12,697 transitions with four distinct calls and three slots. It checks FIFO admission, exclusive active ownership, release of cancelled waiters and closure. Retaining a cancelled ticket and starting the next job before cleanup both fail the model.
+
+These are finite checks. They assume atomic replacement, stable paths and delivery of cancellation and completion events. They do not prove the real eight-slot scheduler, digest behavior, filesystem atomicity, SDK implementation or Blood semantics. The runtime suite separately tests eight calls plus overflow, cancellation, shutdown with a child running and the actual guarded formatter.
+
+At [revision 5f17ed8](https://github.com/thehumanworks/blood-language-server/commit/5f17ed8a908c467a1aa6dded8ba0c021da5cfcb0), clean Node 24.24.0 installations passed 206 tests on Linux x86-64 and 205 on macOS arm64 with one byte-oriented Linux filename test skipped. The [SDK tests](../test/mcp.test.ts) cover clients using 2025-11-25 and 2026-07-28. The separate [wire client](../scripts/installed-mcp.mjs) runs against packages installed from npm tarballs and Nix store paths. The Linux stress run exercised 2,500 mutations with seed 1059548661, including 2,380 incomplete trees.
+
+The [Codex check](../scripts/codex-mcp.mjs) used Codex CLI 0.180.0 on Linux and 0.180.0-alpha.5.1 on the Mac Studio. The app server discovered the tools, checked an unsaved syntax error, read clean saved text, reported a real `unused_local` finding, refused a stale preview and applied a new one. No model turn was requested. On Linux, a separate test loaded Home Manager's generated TOML in isolated Codex homes with networking disabled. The read-only entry offered three tools. The write-enabled entry offered four. Both commands matched the configured NixOS wrapper. The same wrapper passed the Neovim 0.13 integration with Blood Syntax Highlighter 0.1.1.
+
+[SDK timings](../scripts/benchmark-mcp.mjs) below include transport and disk access. Each fresh process opened a manifest and a 69-byte source on the same host. The client alternated valid and broken unsaved edits 40 times, then ran 20 native lint calls and 20 formatting previews. The external calls include process startup. RSS is one final sample of the server alone.
+
+| Measurement | Linux x86-64, Ryzen 5 3500U | macOS arm64, M3 Ultra |
+| --- | ---: | ---: |
+| Start through first diagnostic | 1,247 ms | 320 ms |
+| Warm edit median / p95 | 4.23 / 10.96 ms | 1.75 / 3.17 ms |
+| Saved lint median / p95 | 234.93 / 261.76 ms | 82.52 / 96.65 ms |
+| Preview median / p95 | 133.84 / 164.12 ms | 45.32 / 53.78 ms |
+| Final server RSS | 176 MiB | 173 MiB |
+
+These figures describe a tiny project on shared machines. Costs rise with larger inventories. Use `npm run bench:mcp` with the [optional tools](../CONTRIBUTING.md#agent-harness-checks) for a local comparison.
+
+Independent review reproduced stale lint after sibling or configuration changes, misleading empty results for unloaded files, an oversized write, cancelled queue slots staying occupied, surviving formatter workers, split Unicode in error messages and missed duplicate test titles. Regression tests exercise these cases. Native Blood agreed with the revised title diagnostics across 93 sampled cases. Another comparison found identical preview bytes and hashes on 59 upstream files. Native compiler checks remain necessary for type errors, cross-package rules and other cases outside the local parser.
+
 ## Upstream files
 
 The public syntax adapter with the Wasm module pinned in [the grammar lock](../vendor/tree-sitter-blood/wasm-lock.json) parsed all 6,800 tracked `.blood` files on Linux x86-64 (`49ef0cc`) and macOS arm64 (`de5884a`). The corpus comprises 236,914,383 bytes and includes a 939,567-byte compiler test. All span, containment, token coverage and selection checks passed. The macOS scan took 86.0 seconds, with a 7.22 ms median parse and 37.53 ms p95. Maximum resident memory measured by macOS was 637.5 MiB. The Linux run took 342.7 seconds on a shared host and reached a sampled 608.9 MiB RSS. A complete parse of the corpus does not imply acceptance of arbitrary Blood source. The corpus uses a 30-second per-file parse budget for batch verification. The interactive worker applies [lower resource limits](architecture.md#default-bounds).
