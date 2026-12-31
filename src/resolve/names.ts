@@ -1,0 +1,67 @@
+// Token classes from Blood's syntax/parse/token/kinds.blood. A contextual
+// expression head can start a different construct in its new position.
+const reserved = new Set([
+  "_",
+  "namespace",
+  "priv",
+  "fn",
+  "struct",
+  "enum",
+  "const",
+  "test",
+  "requires",
+  "ensures",
+  "view",
+  "mut",
+  "move",
+  "let",
+  "if",
+  "else",
+  "match",
+  "loop",
+  "for",
+  "recur",
+  "continue",
+  "while",
+  "return",
+  "break",
+  "region",
+  "self",
+  "Self",
+  "true",
+  "false",
+  "assert",
+  "fail",
+  "try",
+  "provide",
+  "scope",
+  "fork",
+  "all",
+  "race",
+  "quote",
+  "race_ok",
+  "with_timeout",
+  "defer",
+  "errdefer",
+  "is",
+  "as",
+  "in",
+  "where",
+  "from",
+  "needs",
+  "fails",
+  "catch",
+  "String",
+  "Substring",
+  "simd",
+  "buf",
+  "dyn",
+]);
+
+export function validIdentifier(name: string): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name);
+}
+
+export function canUseBareIdentifier(name: string): boolean {
+  return validIdentifier(name) && !reserved.has(name);
+}
