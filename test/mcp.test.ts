@@ -52,6 +52,12 @@ async function session(t: TestContext, root: string, args: string[] = [], modern
   assert.equal(client.getNegotiatedProtocolVersion(), modern ? "2026-07-28" : "2025-11-25");
   assert.equal(client.getServerVersion()?.version, version);
   const { tools } = await client.listTools();
+  const guidance = client.getInstructions();
+  assert(guidance && guidance.length <= 512);
+  assert.deepEqual(
+    guidance.match(/blood_[a-z_]+/g),
+    tools.map((tool) => tool.name),
+  );
   for (const tool of tools) {
     assert.equal(tool.inputSchema.additionalProperties, false);
     assert.equal(tool.outputSchema?.type, "object");

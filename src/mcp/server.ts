@@ -99,10 +99,23 @@ class Session {
 
   server() {
     const { root, blood, bloodier, allowWrite } = this.options;
+    const guidance = [
+      "Use project-relative paths. After editing, call blood_diagnostics for local syntax and name checks. Include text for an unsaved buffer. Check scope, caveat and truncated.",
+    ];
+    if (blood)
+      guidance.push(
+        "After saving, run blood_lint for compiler findings. A rejection means checking stopped.",
+      );
+    if (bloodier) guidance.push("Preview formatting with blood_format. It leaves files unchanged.");
+    if (allowWrite)
+      guidance.push(
+        "Only with approval, call blood_apply_format with the reviewed saved file's path and expected value. Preview again if stale.",
+      );
     const server = new McpServer(
       { name: "blood-language-server", version },
       {
         capabilities: { tools: {} },
+        instructions: guidance.join(" "),
         maxToolInputElements: 16,
       },
     );
@@ -110,7 +123,7 @@ class Session {
       "blood_diagnostics",
       {
         description:
-          "Check one saved or unsaved Blood file for syntax and duplicate definitions. Ranges are zero-based UTF-16. Use blood_lint for native checks on saved code.",
+          "Check one saved or unsaved Blood file for syntax and duplicate global names, including test titles. Ranges are zero-based UTF-16. A clean result covers only local checks.",
         inputSchema: document,
         outputSchema: diagnosticsOutput,
         annotations: readOnly,

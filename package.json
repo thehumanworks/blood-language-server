@@ -52,7 +52,8 @@
     "survey": "node scripts/survey.mjs",
     "starters": "npm run build && npm run build:test && node scripts/starters.mjs",
     "bench": "npm run build && npm run build:test && node scripts/benchmark.mjs",
-    "smoke:codex": "node scripts/codex-mcp.mjs"
+    "smoke:codex": "node scripts/codex-mcp.mjs",
+    "bench:mcp": "node scripts/benchmark-mcp.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.6.0",
