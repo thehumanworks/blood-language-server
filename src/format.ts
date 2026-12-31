@@ -1,7 +1,6 @@
-import { spawn } from "node:child_process";
-import { isAbsolute } from "node:path";
 import type { FormattingOptions, TextEdit } from "vscode-languageserver-protocol";
 import { localPath, type Overlay, type Text } from "./text.js";
+import { runTool } from "./tool-process.js";
 
 export interface BloodierOptions {
   /** Absolute path supplied by the launcher. */
@@ -37,77 +36,35 @@ export function replacement(source: Text, formatted: string): TextEdit[] {
   return [{ range: source.range({ start, end }), newText: formatted.slice(start, to) }];
 }
 
-function run(
+/** Shared formatter invocation for LSP buffers and MCP previews. */
+export async function formatSource(
   options: BloodierOptions,
   args: string[],
   input: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  const timeout = options.timeoutMs ?? 10_000;
-  const maxBytes = options.maxBytes ?? 16 * 1024 * 1024;
-  if (
-    !Number.isSafeInteger(timeout) ||
-    timeout < 1 ||
-    timeout > 0x7fffffff ||
-    !Number.isSafeInteger(maxBytes) ||
-    maxBytes < 1
-  ) {
-    throw new Error("Invalid Bloodier resource limits");
-  }
-  return new Promise((resolve, reject) => {
-    const child = spawn(options.executable, args, { stdio: "pipe", shell: false });
-    const output: Buffer[] = [];
-    const errors: Buffer[] = [];
-    let bytes = 0;
-    let done = false;
-    const abort = () => fail(signal?.reason);
-    const timer = setTimeout(() => fail(new Error("Bloodier timed out")), timeout);
-    function cleanup() {
-      done = true;
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", abort);
-    }
-    function fail(error: unknown) {
-      if (done) return;
-      cleanup();
-      child.stdin.destroy();
-      child.stdout.destroy();
-      child.stderr.destroy();
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-      reject(error);
-    }
-    function collect(parts: Buffer[], chunk: Buffer) {
-      bytes += chunk.length;
-      if (bytes > maxBytes) fail(new Error("Bloodier exceeded its output limit"));
-      else parts.push(chunk);
-    }
-    child.on("error", fail);
-    for (const stream of [child.stdin, child.stdout, child.stderr]) stream.on("error", fail);
-    child.stdout.on("data", (chunk) => collect(output, chunk));
-    child.stderr.on("data", (chunk) => collect(errors, chunk));
-    child.once("close", (code, killedBy) => {
-      if (done) return;
-      if (code !== 0) {
-        const detail = Buffer.concat(errors)
-          .toString("utf8", 0, 1024)
-          .replace(/[\p{Cc}\p{Cf}]/gu, " ")
-          .trim();
-        return fail(new Error(`Bloodier failed (${killedBy ?? code}) ${detail}`.trim()));
-      }
-      try {
-        // Keep the BOM in the text. TextDecoder drops it by default.
-        const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-          Buffer.concat(output),
-        );
-        cleanup();
-        resolve(text);
-      } catch {
-        fail(new Error("Bloodier returned invalid UTF-8"));
-      }
-    });
-    signal?.addEventListener("abort", abort, { once: true });
-    child.stdin.end(input, "utf8");
+  const result = await runTool(options.executable, [...args, "-"], {
+    ...options,
+    input,
+    ...(signal ? { signal } : {}),
+    label: "Bloodier",
   });
+  signal?.throwIfAborted();
+  if (result.code !== 0) throw formatterError(result.code, result.stderr);
+  const text = result.stdout;
+  if (input.startsWith("\uFEFF") !== text.startsWith("\uFEFF")) {
+    throw new Error("Bloodier unexpectedly changed the byte order mark");
+  }
+  if (input.trim() && !text.trim()) throw new Error("Bloodier returned an empty document");
+  return text;
+}
+
+export function formatterError(code: number, stderr: string) {
+  const detail = stderr
+    .slice(0, 1024)
+    .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+    .trim();
+  return new Error(`Bloodier failed (${code}) ${detail}`.trim());
 }
 
 /** Formats the editor snapshot. The caller checks freshness after awaiting the result. */
@@ -120,8 +77,6 @@ export async function formatDocument(
   signal?.throwIfAborted();
   const path = localPath(document.uri);
   if (!path) throw new Error("Bloodier requires a local file URI");
-  if (!isAbsolute(bloodier.executable))
-    throw new Error("Bloodier requires an absolute executable path");
   const input = document.source.text;
   const args = ["--stdin-filepath", path];
   if (Number.isInteger(options.tabSize) && options.tabSize >= 1 && options.tabSize <= 8) {
@@ -130,11 +85,6 @@ export async function formatDocument(
   if (typeof options.insertSpaces === "boolean") {
     args.push(options.insertSpaces ? "--no-use-tabs" : "--use-tabs");
   }
-  const text = await run(bloodier, [...args, "-"], input, signal);
-  signal?.throwIfAborted();
-  if (input.startsWith("\uFEFF") !== text.startsWith("\uFEFF")) {
-    throw new Error("Bloodier unexpectedly changed the byte order mark");
-  }
-  if (input.trim() && !text.trim()) throw new Error("Bloodier returned an empty document");
+  const text = await formatSource(bloodier, args, input, signal);
   return replacement(document.source, text);
 }

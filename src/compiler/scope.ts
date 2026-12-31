@@ -34,7 +34,7 @@ function workspace(text: string) {
   return body.startsWith("Workspace") && skip(body.slice(9)).startsWith("{");
 }
 
-async function checkRoot(root: string) {
+export async function checkRoot(root: string) {
   const manifest = join(root, "workspace.blood");
   const candidate = await entry(manifest);
   if (candidate && !candidate.isFile()) throw new Error("nonregular workspace manifest");

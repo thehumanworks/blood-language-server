@@ -50,16 +50,21 @@
     "bench": "npm run build && npm run build:test && node scripts/benchmark.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
     "vscode-languageserver-protocol": "3.18.7",
-    "web-tree-sitter": "0.26.13"
+    "web-tree-sitter": "0.26.13",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
+    "@modelcontextprotocol/client": "2.6.0",
     "@types/node": "22.20.8",
     "typescript": "6.0.3"
   },
   "bundleDependencies": [
     "vscode-languageserver-protocol",
-    "web-tree-sitter"
+    "web-tree-sitter",
+    "@modelcontextprotocol/server",
+    "zod"
   ]
 }
