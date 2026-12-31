@@ -6,3 +6,4 @@
 *.tgz
 .DS_Store
 __pycache__/
+/result*
