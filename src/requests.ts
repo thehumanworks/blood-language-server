@@ -132,7 +132,11 @@ export class Requests {
     const generation = workspace.generation;
     const global = ["rename", "prepareRename", "references", "definition"].includes(feature);
     const structural = ["documentSymbol", "foldingRange", "selectionRange"].includes(feature);
-    const syntax = await workspace.ready(doc, signal, global ? 1500 : structural ? 0 : 20);
+    const syntax = await workspace.ready(
+      doc,
+      signal,
+      global ? 1500 : structural ? 0 : "interactive",
+    );
     const { source } = doc;
     if (doc.controller.signal.aborted || !syntax) return null;
     const semantic = this.capabilities.semanticTokensProvider;

@@ -96,6 +96,7 @@ export class Workspace {
   private scanning = new AbortController();
   private indexing: Promise<void> = Promise.resolve();
   private settled = false;
+  private smallScan = false;
   private complete = false;
   private paths: string[] = [];
   private epoch = 0;
@@ -380,6 +381,7 @@ export class Workspace {
     this.scanning = new AbortController();
     const { signal } = this.scanning;
     this.settled = false;
+    this.smallScan = false;
     this.updateCompleteness();
     this.indexing = this.reconcile(signal).catch((error) => {
       if (!signal.aborted) this.options.log(`Workspace scan failed: ${error}`);
@@ -421,6 +423,11 @@ export class Workspace {
   private async reconcile(signal: AbortSignal): Promise<void> {
     const next = await scan(this.paths, signal);
     signal.throwIfAborted();
+    this.smallScan =
+      !next.incomplete &&
+      next.files.size <= 24 &&
+      Array.from(next.files.values()).reduce((n, file) => n + Buffer.byteLength(file.text), 0) <=
+        128 * 1024;
     const manifests = await this.inspect(next, signal);
     signal.throwIfAborted();
     this.inventory = next;
@@ -525,7 +532,7 @@ export class Workspace {
   async ready(
     doc: Document | undefined,
     signal: AbortSignal,
-    waitMs: number,
+    waitMs: number | "interactive",
   ): Promise<Syntax | undefined> {
     if (doc) await waitFor(doc.ready, signal, 10000);
     if (signal.aborted || doc?.controller.signal.aborted) return;
@@ -538,7 +545,13 @@ export class Workspace {
     if (!waitMs) return syntax;
     const jobs = Array.from(this.openFiles.values(), (file) => file.ready);
     jobs.push(this.indexing);
-    await waitFor(Promise.all(jobs), signal, waitMs);
+    const ready = Promise.all(jobs);
+    if (waitMs === "interactive") {
+      await waitFor(ready, signal, 20);
+      // A small project often finishes its initial parse just after the first
+      // keystroke. Wait once for siblings without stalling on large trees.
+      if (!this.settled && this.smallScan) await waitFor(ready, signal, 730);
+    } else await waitFor(ready, signal, waitMs);
     return syntax;
   }
 

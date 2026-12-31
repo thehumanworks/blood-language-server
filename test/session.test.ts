@@ -165,3 +165,32 @@ test("native diagnostics use client encoding, source version and clear on valid 
   await reports((p) => p.version === 2 && !p.diagnostics.length);
   await peer.close();
 });
+
+test("the first interactive requests resolve sibling declarations during startup", async (t) => {
+  const { peer, rootUri, textDocument, write, open } = project(t);
+  for (let i = 0; i < 6; i++) {
+    const functions = Array.from(
+      { length: 64 },
+      (_, n) => `fn filler_${i}_${n}(x:u64)->u64 { x + ${n} }`,
+    );
+    write(`module_${i}.blood`, ["namespace shop.cart", ...functions].join("\n"));
+  }
+  write("z-last.blood", "namespace shop.cart\n/// Total.\npub fn add(x:u64,y:u64)->u64 { x+y }");
+  await peer.initialize({}, rootUri);
+  const line = "fn main() -> u64 { shop.cart.add(1, 2) }";
+  open(`namespace demo\n${line}`);
+  const position = { line: 1, character: line.indexOf("add") };
+  const here = { textDocument, position };
+  const [hover, list, help] = await Promise.all([
+    peer.request("textDocument/hover", here),
+    peer.request<CompletionList>("textDocument/completion", here),
+    peer.request("textDocument/signatureHelp", {
+      textDocument,
+      position: { ...position, character: position.character + 4 },
+    }),
+  ]);
+  assert(hover);
+  assert(list.items.some((item) => item.label === "add"));
+  assert(help);
+  await peer.close();
+});

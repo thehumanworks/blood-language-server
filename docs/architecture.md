@@ -37,7 +37,7 @@ Open documents retain text, diagnostics and compact semantic records. A bounded 
 | Editor parser | 120,000 nodes, 256 nesting levels, 3 seconds of cooperative work per parse. A 10-second watchdog replaces the worker |
 | Tree cache | Approximately 524,288 source units with a minimum cost of 4,096 per document. Keep at least the latest tree |
 | Disk scan | 50,000 directory entries, 2,048 source files, 512 KiB per source, 8 MiB total |
-| Background indexing | Open-buffer requests take precedence. Navigation that needs the workspace may wait up to 1.5 seconds for background work, interactive assistance up to 20 ms |
+| Background indexing | Open-buffer requests take precedence. Navigation that needs the workspace may wait up to 1.5 seconds for background work, interactive assistance up to 20 ms on large trees. For up to 24 files totaling 128 KiB or less, allow up to 750 ms for sibling declarations |
 | Output | At most 200 completion items, 1,000 workspace symbols per query and 100 syntax diagnostics per file |
 | Rename | Candidate reparsing starts no additional file after 10 seconds. Project-wide edits require complete verified coverage |
 | External processes | One native compiler session and at most two concurrent formatter jobs |
