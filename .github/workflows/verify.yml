@@ -63,6 +63,17 @@ jobs:
       - run: npm test
       - run: npm run stress -- 250
       - run: npm run smoke
+      - if: matrix.node == 24 && github.event_name == 'workflow_dispatch' && inputs.corpus
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: anomalyco/blood
+          ref: c3b7430d145ebedb7248e0b92a86780d14c8c211
+          sparse-checkout: skills/blood/examples
+          path: .starters
+      - if: matrix.node == 24 && github.event_name == 'workflow_dispatch' && inputs.corpus
+        name: Run native Blood tests before and after server renames
+        run: node scripts/starters.mjs .starters
       - name: Build source-independent npm package
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         run: npm pack

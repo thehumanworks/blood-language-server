@@ -46,6 +46,7 @@
     "corpus": "node scripts/corpus.mjs",
     "stress": "node scripts/stress.mjs",
     "survey": "node scripts/survey.mjs",
+    "starters": "npm run build && npm run build:test && node scripts/starters.mjs",
     "bench": "npm run build && npm run build:test && node scripts/benchmark.mjs"
   },
   "dependencies": {
