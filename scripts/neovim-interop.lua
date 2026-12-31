@@ -23,7 +23,7 @@ local root = fn.tempname() .. " Blood tools"
 local edited = root .. "/main.blood"
 local library = root .. "/numbers.blood"
 local disk = { "namespace demo", "", 'test "adds" {assert plus(40,2)==42}' }
-local client
+local client, exited
 local function wait_for(message, condition)
   if not vim.wait(20000, condition, 20) then error("Timed out waiting for " .. message) end
 end
@@ -60,6 +60,9 @@ local function run()
     name = "blood-tools-interop",
     cmd = { server, "--stdio", "--blood", compiler, "--bloodier", formatter },
     root_dir = root,
+    on_exit = function(code, signal)
+      exited = { code = code, signal = signal }
+    end,
     flags = { debounce_text_changes = 10 },
   }))
   client = assert(vim.lsp.get_client_by_id(id))
@@ -149,13 +152,19 @@ local function run()
   api.nvim_buf_call(definition, function() vim.cmd("silent write") end)
   vim.cmd("silent write")
   check("test", "--offline")
-  print("PASS: native highlighting, navigation, assistance, compiler diagnostics, Bloodier, rename and blood test")
 end
 
 local ok, err = xpcall(run, debug.traceback)
 if client then
   client:stop()
-  if not vim.wait(3000, function() return client:is_stopped() end, 20) then client:stop(true) end
+  -- is_stopped() can become true as soon as shutdown starts. Let the
+  -- server finish disposing its compiler and report its actual exit.
+  if not vim.wait(5000, function() return exited ~= nil end, 20) then
+    client:stop(true)
+  end
 end
 fn.delete(root, "rf")
 if not ok then error(err) end
+assert(exited, "Language server did not exit after shutdown")
+assert(exited.code == 0 and exited.signal == 0, vim.inspect(exited))
+print("PASS: highlighting, navigation, assistance, diagnostics, formatting, rename, blood test and shutdown")
