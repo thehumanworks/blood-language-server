@@ -177,10 +177,7 @@ export function parseSyntax(text: string, options: ParseOptions = {}): Syntax {
   try {
     if (text.length > maxLength) throw new Limit("Source exceeds the syntax analysis size limit");
     if (stop()) throw new Limit("Syntax analysis cancelled or timed out");
-    // The generated lexer uses NUL for EOF, including inside comments.
-    // SOH is equally wide and remains invalid where a control character is
-    // not permitted. Extract all user-facing text from the original source.
-    const input = text.replace(/\r(?!\n)/g, "\n").replaceAll("\0", "\x01");
+    const input = text.replace(/\r(?!\n)/g, "\n");
     const parser = new Parser().setLanguage(language);
     try {
       let result = readTree(parser, input, text, options, stop);

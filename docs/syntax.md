@@ -28,10 +28,9 @@ console.log(syntax.declarations[0].signature);
 ```
 
 Offsets count UTF-16 code units. A span includes `start` and excludes `end`.
-The parser sees lone CR as LF and embedded NUL as U+0001. This prevents
-the generated lexer from ending a comment at NUL and treating its contents
-as code. Both replacements preserve offsets. All reported text comes from
-the original source. The root covers the entire original document including leading
+The parser sees lone CR as LF, preserving all offsets. Its grammar recognizes
+embedded NUL in comments and character literals without exposing the rest of
+a comment as code. All reported text comes from the original source. The root covers the entire original document including leading
 whitespace. `pathAt` descends by binary search over ordered children. At a
 shared boundary it picks the token beginning there. A cursor at EOF belongs
 to the root. `selectionSpans` returns strictly expanding ranges, innermost

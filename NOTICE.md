@@ -2,9 +2,9 @@
 
 Blood compiler and standard library code, signatures, documentation and the original Tree-sitter grammar are from [Anomaly's Blood 0.0.28](https://github.com/anomalyco/blood/tree/c3b7430d145ebedb7248e0b92a86780d14c8c211). The MIT notice below covers the upstream material used by this repository, including the generated declaration snapshot in `data/stdlib.json`, the grammar and compiled parser in `vendor/tree-sitter-blood`, and source examples adapted from Blood.
 
-The grammar, scanner and Wasm in this snapshot match [Blood Syntax Highlighter revision 0f72c44](https://github.com/thehumanworks/blood-syntax-highlighter/tree/0f72c44dfeef6b5d1211741e665eefe83b251cdb). This adaptation corrects several parsing differences including function contracts, Unicode comments and interpolated strings. The snapshot includes the grammar sources, locked hashes and original notice.
+The grammar, scanner and Wasm in this snapshot match [Blood Syntax Highlighter revision 2f43b34](https://github.com/thehumanworks/blood-syntax-highlighter/tree/2f43b34b7905b0266e0ec9bcb8b382b0823e2658). This adaptation corrects several parsing differences including function contracts, Unicode comments and interpolated strings. The snapshot includes the grammar sources, locked hashes and original notice.
 
-The package manager installs web-tree-sitter and vscode-languageserver-protocol with their own licenses. No public license has been specified for this project's original code.
+The npm tarball includes web-tree-sitter, vscode-languageserver-protocol, vscode-languageserver-types and vscode-jsonrpc. Each retains its MIT license under its own directory in `node_modules`. See the included third-party notices for the Microsoft packages. No public license has been specified for this project's original code.
 
 MIT License
 
