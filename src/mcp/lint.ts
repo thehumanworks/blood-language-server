@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { checkRoot } from "../compiler/scope.js";
-import { safeInput } from "../inventory.js";
+import { readSource, safeInput, sameInventory, scan } from "../inventory.js";
 import { runTool } from "../tool-process.js";
 
 const maxItems = 100;
@@ -32,7 +32,8 @@ const finding = z.object({
 });
 
 export const lintOutput = z.object({
-  status: z.enum(["clean", "findings", "rejected"]),
+  status: z.enum(["no_findings", "findings", "rejected"]),
+  caveat: z.string().optional(),
   stage: stage.optional().describe("Compiler stage that rejected the source before lint ran."),
   warnings: count,
   advice: count,
@@ -136,13 +137,33 @@ function parse(stdout: string, code: number): Result {
     }
   }
   return compact({
-    status: count ? "findings" : "clean",
+    status: count ? "findings" : "no_findings",
+    ...(!count && {
+      caveat:
+        "Only loaded definitions are linted. Manifests and unloaded files can yield no findings.",
+    }),
     warnings,
     advice,
     findings,
     diagnostics: [],
     truncated: false,
   });
+}
+
+// A targeted lint can depend on other sources and on compiler settings.
+// Compare the visible input files before and after even for a one-file call.
+async function lintInputs(root: string, signal: AbortSignal) {
+  const state = await scan([root], signal);
+  for (const file of ["blood-lint.json", "package.lock"]) {
+    const path = join(root, file);
+    if (!safeInput(path)) throw Error(`Expected a regular, unaliased ${file}`);
+    try {
+      state.files.set(path, await readSource(path, 512 * 1024));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  return state;
 }
 
 /** Lint the saved project. The caller has already resolved any file under the canonical root. */
@@ -157,6 +178,7 @@ export async function lint(
     if (!safeInput(join(root, file))) throw new Error(`Expected a regular, unaliased ${file}`);
   }
   await checkRoot(root);
+  const before = await lintInputs(root, signal);
   // Even a frozen lint can initialize the store. Keep it out of the user's DB.
   const scratch = await mkdtemp(join(tmpdir(), "blood-mcp-lint-"));
   try {
@@ -178,7 +200,17 @@ export async function lint(
       timeoutMs: 30_000,
       maxBytes: 4 * 1024 * 1024,
     });
-    return parse(stdout, code);
+    const result = parse(stdout, code);
+    const after = await lintInputs(root, signal);
+    if (!sameInventory(before, after)) {
+      throw Error("Saved project changed during lint. Run blood_lint again.");
+    }
+    if (before.incomplete) {
+      result.caveat = [result.caveat, `Partial freshness check. ${before.incomplete}.`]
+        .filter(Boolean)
+        .join(" ");
+    }
+    return result;
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }

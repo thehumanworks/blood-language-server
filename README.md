@@ -11,7 +11,7 @@ With npm, build the package and install the resulting tarball.
 ```sh
 npm ci --ignore-scripts
 npm pack
-npm install --global --offline --ignore-scripts ./blood-language-server-0.1.1.tgz
+npm install --global --offline --ignore-scripts ./blood-language-server-0.2.0.tgz
 blood-language-server --version
 ```
 
@@ -93,7 +93,7 @@ language-servers = ["blood"]
 
 ## Reuse the library
 
-The same package exports an ESM API and TypeScript declarations. Install the tarball locally in a Node project with `npm install --offline --ignore-scripts ./blood-language-server-0.1.1.tgz`.
+The same package exports an ESM API and TypeScript declarations. Install the tarball locally in a Node project with `npm install --offline --ignore-scripts ./blood-language-server-0.2.0.tgz`.
 
 ```js
 import { initializeSyntax, parseSyntax, SemanticIndex } from "blood-language-server"

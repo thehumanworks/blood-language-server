@@ -35,7 +35,11 @@ export function runTool(executable: string, args: string[], options: RunOptions)
     throw new Error(`Invalid ${label} resource limits`);
   }
   return new Promise((resolve, reject) => {
+    // Give launcher wrappers and their workers a private POSIX process group.
+    // Cancelling only the wrapper could leave a delayed formatter running.
+    const group = process.platform !== "win32";
     const child = spawn(executable, args, {
+      detached: group,
       cwd: options.cwd,
       env: options.env,
       stdio: "pipe",
@@ -54,6 +58,14 @@ export function runTool(executable: string, args: string[], options: RunOptions)
       child.stdin.destroy();
       child.stdout.destroy();
       child.stderr.destroy();
+      if (group && child.pid && child.exitCode === null && child.signalCode === null) {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+          return;
+        } catch {
+          // The child may have exited between the check and the signal.
+        }
+      }
       if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     }
     function collect(parts: Buffer[], chunk: Buffer) {

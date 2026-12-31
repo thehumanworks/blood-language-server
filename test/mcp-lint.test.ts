@@ -30,7 +30,7 @@ function fixture(t: TestContext) {
     write("reply", JSON.stringify({ code, output }));
     return lint(root, path, stub, signal);
   };
-  return { root, dir, write, run };
+  return { root, dir, write, run, stub };
 }
 
 const clean = { schema_version: 1, count: 0, errors: 0, warnings: 0, advice: 0, findings: [] };
@@ -66,7 +66,7 @@ test("saved lint runs once with offline frozen arguments and removes its private
     BLOOD_TOOLCHAIN_AUTO: "0",
   });
   assert.equal(existsSync(trace.TMPDIR), false);
-  assert.equal((await run(0, clean)).status, "clean");
+  assert.equal((await run(0, clean)).status, "no_findings");
 });
 
 test("cancelled and oversized lint runs clean up their scratch directories", async (t) => {
@@ -167,9 +167,37 @@ test("Blood 0.0.28 lint distinguishes advice, warnings and failed checking", {
   assert.equal(result.findings[0]?.span?.byte_lo, 54);
   assert.equal(result.findings[0]?.span?.col, 34);
   write("blood-lint.json", '{"allow":["unused_local"]}');
-  assert.equal((await lint(root, undefined, compiler, t.signal)).status, "clean");
+  assert.equal((await lint(root, undefined, compiler, t.signal)).status, "no_findings");
   const failed = await check("pub fn f() -> u64 { true }");
   assert.equal(failed.status, "rejected");
   assert.equal(failed.stage, "check");
   assert.match(failed.diagnostics.join("\n"), /type_mismatch/);
+});
+
+test("project or scoped lint cannot return stale results after a disk edit", async (t) => {
+  const { root, write, stub } = fixture(t);
+  for (const change of ["sibling.blood", "blood-lint.json", "package.lock"]) {
+    for (const file of [undefined, "main.blood"]) {
+      write("main.blood", "pub fn f() {}");
+      write(change, "before");
+      write("reply", JSON.stringify({ code: 0, output: clean, change }));
+      await assert.rejects(lint(root, file, stub, t.signal), /changed during lint/);
+    }
+  }
+});
+
+test("the compiler can omit unloaded files even when the file was selected", {
+  skip: !process.env.BLOOD_BIN,
+}, async (t) => {
+  const { root, write } = fixture(t);
+  const compiler = process.env.BLOOD_BIN;
+  assert(compiler);
+  write("package.blood", 'Package { name: "demo", src: ".", unloaded: ["skip.blood"] }');
+  write("main.blood", "pub fn loaded() -> bool { true }");
+  write("skip.blood", "pub fn unloaded() -> u64 { true }");
+  const unloaded = await lint(root, "skip.blood", compiler, t.signal);
+  assert.equal(unloaded.status, "no_findings");
+  assert.match(unloaded.caveat ?? "", /unloaded/);
+  write("package.blood", 'Package { name: "demo", src: "." }');
+  assert.equal((await lint(root, "skip.blood", compiler, t.signal)).status, "rejected");
 });

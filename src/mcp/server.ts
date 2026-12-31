@@ -1,0 +1,211 @@
+import { constants } from "node:fs";
+import { access, stat } from "node:fs/promises";
+import { isAbsolute } from "node:path";
+import type { Readable, Writable } from "node:stream";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport, serveStdio } from "@modelcontextprotocol/server/stdio";
+import { z } from "zod/v4";
+import { version } from "../server.js";
+import { Analysis, diagnosticsOutput } from "./analysis.js";
+import { confirm, projectRoot, snapshot } from "./files.js";
+import { apply, applyOutput, expectedFormat, formatOutput, preview } from "./format.js";
+import { lint, lintOutput } from "./lint.js";
+
+export interface McpOptions {
+  /** Select one local project at launch. Tool calls cannot change it. */
+  root: string;
+  blood?: string;
+  bloodier?: string;
+  allowWrite?: boolean;
+  log?: (message: string) => void;
+}
+
+const path = z.string().min(1).max(4096).describe("Project-relative .blood or .🩸 file path.");
+const document = z.strictObject({
+  path,
+  text: z
+    .string()
+    .max(512 * 1024)
+    .optional()
+    .describe(
+      "Optional complete unsaved source for this call only. Omit to read the file. Limit 512 KiB UTF-8.",
+    ),
+});
+const readOnly = { readOnlyHint: true, openWorldHint: false };
+
+/** One bounded queue per stdio connection. A newer call cannot observe a
+ * previous overlay or start a second formatter while a commit is in flight.
+ */
+class Session {
+  private readonly stop = new AbortController();
+  private analysis?: Analysis;
+  private pending = 0;
+  private tail = Promise.resolve();
+
+  constructor(private readonly options: McpOptions) {}
+
+  private async run<T extends Record<string, unknown>>(
+    request: AbortSignal,
+    task: (signal: AbortSignal) => Promise<T>,
+  ) {
+    if (this.pending >= 8)
+      throw Error("Blood tool queue is full. Retry after an earlier call finishes.");
+    ++this.pending;
+    const signal = AbortSignal.any([request, this.stop.signal, AbortSignal.timeout(35_000)]);
+    const result = this.tail.then(async () => {
+      signal.throwIfAborted();
+      const data = await task(signal);
+      signal.throwIfAborted();
+      return {
+        structuredContent: data,
+        content: [{ type: "text" as const, text: JSON.stringify(data) }],
+      };
+    });
+    // Always release the next request, including after timeouts and errors.
+    this.tail = result.then(
+      () => {},
+      () => {},
+    );
+    try {
+      return await result;
+    } finally {
+      --this.pending;
+    }
+  }
+
+  server() {
+    const { root, blood, bloodier, allowWrite } = this.options;
+    const server = new McpServer(
+      { name: "blood-language-server", version },
+      {
+        capabilities: { tools: {} },
+        maxToolInputElements: 16,
+      },
+    );
+    server.registerTool(
+      "blood_diagnostics",
+      {
+        description:
+          "Check one saved or unsaved Blood file for syntax and duplicate definitions. Ranges are zero-based UTF-16. Use blood_lint for native checks on saved code.",
+        inputSchema: document,
+        outputSchema: diagnosticsOutput,
+        annotations: readOnly,
+      },
+      (args, ctx) =>
+        this.run(ctx.mcpReq.signal, async (signal) => {
+          const file = await snapshot(root, args.path, args.text);
+          this.analysis ??= new Analysis(root);
+          const result = await this.analysis.diagnostics(file.path, file.text, signal);
+          await confirm(root, file);
+          return result;
+        }),
+    );
+    if (blood)
+      server.registerTool(
+        "blood_lint",
+        {
+          description:
+            "Run native Blood lint without fixes on a saved file or the whole project. Only loaded definitions are linted. Other files can block checking. Inspect status, findings and compiler diagnostics.",
+          inputSchema: z.strictObject({ path: path.optional() }),
+          outputSchema: lintOutput,
+          annotations: readOnly,
+        },
+        (args, ctx) =>
+          this.run(ctx.mcpReq.signal, async (signal) => {
+            const file = args.path === undefined ? undefined : await snapshot(root, args.path);
+            const result = await lint(root, file?.path, blood, signal);
+            if (file) await confirm(root, file);
+            return result;
+          }),
+      );
+    if (bloodier) {
+      server.registerTool(
+        "blood_format",
+        {
+          description:
+            "Preview Bloodier output without writing. Uses the nearest project settings. For a saved file, review the result before passing expected to blood_apply_format if available.",
+          inputSchema: document.extend({
+            summaryOnly: z
+              .boolean()
+              .optional()
+              .describe("Omit the formatted source and report only change status and hashes."),
+          }),
+          outputSchema: formatOutput,
+          annotations: readOnly,
+        },
+        (args, ctx) =>
+          this.run(ctx.mcpReq.signal, async (signal) =>
+            preview(
+              root,
+              await snapshot(root, args.path, args.text),
+              bloodier,
+              args.summaryOnly ?? false,
+              signal,
+            ),
+          ),
+      );
+      if (allowWrite)
+        server.registerTool(
+          "blood_apply_format",
+          {
+            description:
+              "Format one existing file in place after review. Pass the path and expected value from blood_format. If stale, get a new preview. Requires Bloodier 0.2.0 or newer.",
+            inputSchema: z.strictObject({ path, expected: expectedFormat }),
+            outputSchema: applyOutput,
+            annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+          },
+          (args, ctx) =>
+            this.run(ctx.mcpReq.signal, (signal) =>
+              apply(root, args.path, args.expected, bloodier, signal),
+            ),
+        );
+    }
+    return server;
+  }
+
+  async dispose() {
+    this.stop.abort();
+    await this.tail;
+    await this.analysis?.dispose();
+  }
+}
+
+/** Serve one local MCP client. Callers own the streams. The SDK accepts both
+ * initialize-based clients and the 2026-07-28 per-request protocol.
+ */
+export async function serveMcp(
+  input: Readable,
+  output: Writable,
+  options: McpOptions,
+  signal?: AbortSignal,
+): Promise<void> {
+  const root = await projectRoot(options.root);
+  if (options.allowWrite && !options.bloodier) throw Error("--allow-write requires --bloodier");
+  for (const tool of [options.blood, options.bloodier]) {
+    if (tool === undefined) continue;
+    if (!isAbsolute(tool) || !(await stat(tool)).isFile())
+      throw Error("Expected an absolute executable path");
+    await access(tool, constants.X_OK);
+  }
+  if (signal?.aborted) return;
+  const session = new Session({ ...options, root });
+  const transport = new StdioServerTransport(input, output, { maxBufferSize: 4 * 1024 * 1024 });
+  const closed = Promise.withResolvers<void>();
+  const handle = serveStdio(() => session.server(), {
+    transport,
+    onerror: (error) => options.log?.(error.message),
+  });
+  const close = transport.onclose;
+  transport.onclose = () => {
+    closed.resolve();
+    close?.();
+  };
+  const abort = () => closed.resolve();
+  signal?.addEventListener("abort", abort, { once: true });
+  try {
+    await closed.promise;
+  } finally {
+    signal?.removeEventListener("abort", abort);
+    await Promise.all([session.dispose(), handle.close()]);
+  }
+}
