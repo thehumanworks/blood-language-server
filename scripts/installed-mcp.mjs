@@ -3,14 +3,19 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-export async function checkMcp(command, cwd, env, version, withCompiler = false) {
-  const child = spawn(command, ["--mcp", "--root", cwd], {
+export async function checkMcp(command, cwd, env, version, mode = "server") {
+  assert(["server", "native", "agent"].includes(mode));
+  const launcher = mode === "agent";
+  const args = launcher ? ["--root", cwd, "--allow-write"] : ["--mcp", "--root", cwd];
+  const child = spawn(command, args, {
     cwd,
     env,
     stdio: ["pipe", "pipe", "inherit"],
-    timeout: 15_000,
+    timeout: launcher ? 45_000 : 15_000,
     killSignal: "SIGKILL",
   });
   const closed = once(child, "close").catch((error) => [error]);
@@ -37,9 +42,12 @@ export async function checkMcp(command, cwd, env, version, withCompiler = false)
     assert.equal(init.serverInfo.version, version);
     send({ method: "notifications/initialized" });
     const { tools } = await call(2, "tools/list", {});
+    const expected = ["blood_diagnostics"];
+    if (mode !== "server") expected.push("blood_lint");
+    if (launcher) expected.push("blood_format", "blood_apply_format");
     assert.deepEqual(
       tools.map((tool) => tool.name),
-      withCompiler ? ["blood_diagnostics", "blood_lint"] : ["blood_diagnostics"],
+      expected,
     );
     const result = await call(3, "tools/call", {
       name: "blood_diagnostics",
@@ -49,7 +57,7 @@ export async function checkMcp(command, cwd, env, version, withCompiler = false)
     assert.equal(result.structuredContent.status, "issues");
     assert(result.structuredContent.diagnostics.some((issue) => issue.code.startsWith("syntax.")));
     assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
-    if (withCompiler) {
+    if (mode !== "server") {
       const lint = await call(4, "tools/call", {
         name: "blood_lint",
         arguments: { path: "lib.blood" },
@@ -57,6 +65,22 @@ export async function checkMcp(command, cwd, env, version, withCompiler = false)
       assert(!lint.isError, JSON.stringify(lint.content));
       assert.equal(lint.structuredContent.status, "findings");
       assert(lint.structuredContent.findings.some((issue) => issue.rule === "unused_local"));
+    }
+    if (launcher) {
+      const path = "lib.blood";
+      const saved = () => readFileSync(join(cwd, path), "utf8");
+      const before = saved();
+      const preview = await call(5, "tools/call", { name: "blood_format", arguments: { path } });
+      assert(!preview.isError, JSON.stringify(preview.content));
+      assert(preview.structuredContent.changed);
+      assert.equal(saved(), before);
+      const apply = await call(6, "tools/call", {
+        name: "blood_apply_format",
+        arguments: { path, expected: preview.structuredContent.expected },
+      });
+      assert(!apply.isError, JSON.stringify(apply.content));
+      assert(apply.structuredContent.changed);
+      assert.equal(saved(), preview.structuredContent.formatted);
     }
   } finally {
     child.stdin.end();
