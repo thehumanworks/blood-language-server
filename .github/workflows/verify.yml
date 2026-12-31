@@ -1,0 +1,113 @@
+name: Verify Blood Language Server
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      corpus:
+        description: Check the pinned upstream Blood corpus
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} · Node ${{ matrix.node }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm run spec
+      - run: npm run grammar -- --verify
+      - name: Install pinned native Blood 0.0.28
+        if: matrix.node == 24
+        shell: bash
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64)
+              asset=linux-x86_64
+              digest=6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
+              ;;
+            macOS-ARM64)
+              asset=macos-arm64
+              digest=67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1
+              ;;
+            *) echo "Unsupported platform $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
+          esac
+          archive="$RUNNER_TEMP/blood.tar.gz"
+          curl --fail --location --retry 3 -o "$archive" \
+            "https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-$asset.tar.gz"
+          echo "$digest  $archive" | shasum -a 256 --check
+          mkdir "$RUNNER_TEMP/blood-dist"
+          tar xzf "$archive" -C "$RUNNER_TEMP/blood-dist"
+          echo "BLOOD_BIN=$RUNNER_TEMP/blood-dist/blood" >> "$GITHUB_ENV"
+      - run: npm test
+      - run: npm run stress -- 250
+      - run: npm run smoke
+      - name: Build source-independent npm package
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        run: npm pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        with:
+          name: blood-language-server
+          path: blood-language-server-*.tgz
+          if-no-files-found: error
+          retention-days: 14
+
+  coordinates:
+    name: Prove coordinate arithmetic
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - run: uv run --locked --script spec/coordinates.py
+
+  corpus:
+    name: Upstream Blood 0.0.28
+    if: github.event_name == 'workflow_dispatch' && inputs.corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: anomalyco/blood
+          ref: c3b7430d145ebedb7248e0b92a86780d14c8c211
+          path: .upstream
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm run stdlib -- .upstream --check
+      - run: npm run survey -- .upstream
+      - run: npm run corpus -- .upstream
