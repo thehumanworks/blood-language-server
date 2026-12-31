@@ -22,18 +22,19 @@ The workspace is a set of roots, manifest boundaries, overlay snapshots and thei
 
 Run the standard-library models with `npm run spec` using Python 3.10+ and Node 22+. The [optional coordinate proof](coordinates.md) has its own locked environment. Models are independent of production code.
 
-| Model                        | Checked property and scope                                                                                                                    |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| [mcp.mjs](mcp.mjs)           | All 128 abstract traces of permission, preview, source and settings changes. Single-sided checks must admit stale writes.                     |
-| [wire.mjs](wire.mjs)         | All chunk boundaries of one framed stream including two distinct ID types                                                                     |
-| [session.py](session.py)     | Reachability closure for two documents, four versions, two texts and a pending job with arbitrary close, reopen, disk and cancellation events |
-| [positions.py](positions.py) | Every string of length 0 through 4 over four scalar widths plus CR and LF, for UTF-8, UTF-16 and UTF-32                                       |
-| [compiler.py](compiler.py)   | Two-file sync, coalescing, startup and restart, child and epoch freshness and convergence after inputs settle                                 |
-| [transfer.mjs](transfer.mjs) | Preorder reconstruction over all 6,918 ordered trees through 10 nodes and boundary values for packed fields                                   |
-| [syntax.mjs](syntax.mjs)     | Half-open lookup with duplicate missing tokens and projection of synthetic end-of-file repairs                                                |
-| [rename.py](rename.py)       | Binding preservation under fixed visibility and priorities, including accidental capture of untouched names and declaration conflicts         |
-| [assist.py](assist.py)       | Active argument recovery for every well-nested prefix of length ≤7 over the abstract delimiter alphabet                                       |
-| [editing.mjs](editing.mjs)   | One-edit replacement boundaries, token deltas and suffix safety for interpolation                                                             |
+| Model                          | Checked property and scope                                                                                                                    |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [mcp-queue.mjs](mcp-queue.mjs) | Four calls, three slots, FIFO order, capacity, cancellation and shutdown. Detect retained cancellations and early dispatch.                   |
+| [mcp.mjs](mcp.mjs)             | All 128 abstract traces of permission, preview, source and settings changes. Single-sided checks must admit stale writes.                     |
+| [wire.mjs](wire.mjs)           | All chunk boundaries of one framed stream including two distinct ID types                                                                     |
+| [session.py](session.py)       | Reachability closure for two documents, four versions, two texts and a pending job with arbitrary close, reopen, disk and cancellation events |
+| [positions.py](positions.py)   | Every string of length 0 through 4 over four scalar widths plus CR and LF, for UTF-8, UTF-16 and UTF-32                                       |
+| [compiler.py](compiler.py)     | Two-file sync, coalescing, startup and restart, child and epoch freshness and convergence after inputs settle                                 |
+| [transfer.mjs](transfer.mjs)   | Preorder reconstruction over all 6,918 ordered trees through 10 nodes and boundary values for packed fields                                   |
+| [syntax.mjs](syntax.mjs)       | Half-open lookup with duplicate missing tokens and projection of synthetic end-of-file repairs                                                |
+| [rename.py](rename.py)         | Binding preservation under fixed visibility and priorities, including accidental capture of untouched names and declaration conflicts         |
+| [assist.py](assist.py)         | Active argument recovery for every well-nested prefix of length ≤7 over the abstract delimiter alphabet                                       |
+| [editing.mjs](editing.mjs)     | One-edit replacement boundaries, token deltas and suffix safety for interpolation                                                             |
 
 The models establish properties in the stated finite domains. Faithful token classification, binding rules, parser fidelity, platform behavior and performance need separate tests. The checks cannot establish that every well-typed Blood program preserves its meaning under a refactoring.
 

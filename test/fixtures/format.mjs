@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 
 const args = process.argv.slice(2);
@@ -7,6 +7,11 @@ const input = readFileSync(0, "utf8");
 const mode = basename(args[1], ".blood");
 
 switch (mode) {
+  case "pending":
+    writeFileSync(`${args[1]}.tmp`, String(process.pid));
+    renameSync(`${args[1]}.tmp`, `${args[1]}.started`);
+    setInterval(() => {}, 1000);
+    break;
   case "hang":
     setInterval(() => {}, 1000);
     break;

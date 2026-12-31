@@ -239,7 +239,11 @@ test("actual Bloodier previews preserve project settings and guarded apply refus
   const first = await call("blood_format", { path });
   assert.equal(first.formatted, '\uFEFFfn f() {\r\n  let x = "🍁"\r\n  x\r\n}\r\n');
   assert.equal(saved(), input);
-  const token = { path, expected: first.expected };
+  const direct = spawnSync(bloodier, ["--preview", "--", join(root, path)], { encoding: "utf8" });
+  assert.equal(direct.status, 0, direct.stderr);
+  const cliResult = JSON.parse(direct.stdout);
+  assert.deepEqual(first, { path, ...cliResult });
+  const token = { path, expected: cliResult.expected };
   await call("blood_apply_format", { ...token, text: input }, true);
   await call("blood_apply_format", { path, expected: "invalid" }, true);
   write(path, `${input} `);
