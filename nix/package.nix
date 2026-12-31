@@ -48,7 +48,7 @@ buildNpmPackage {
 
   postPatch = ''
     # These tests generate executable scripts in temporary projects.
-    substituteInPlace test/compiler.test.ts test/wire.test.ts test/fixtures/format.mjs \
+    substituteInPlace test/compiler.test.ts test/mcp-lint.test.ts test/wire.test.ts test/fixtures/format.mjs \
       --replace-fail '/usr/bin/env node' '${nodejs_24}/bin/node'
   '';
 
