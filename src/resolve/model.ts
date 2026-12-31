@@ -73,6 +73,7 @@ export type Hint =
   | Path
   | { type: string }
   | { callee: Path; argument: number }
+  | { callback: Path; position: number }
   | { element: Hint }
   | { variant: Path; source: Hint | undefined; index: number };
 export type Role = "value" | "type" | "owner" | "member" | "field" | "variant" | "pattern" | "from";

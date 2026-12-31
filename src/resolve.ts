@@ -9,6 +9,7 @@ export type {
 export { canUseBareIdentifier } from "./resolve/names.js";
 
 import { collect } from "./resolve/collect.js";
+import { elementOf } from "./resolve/infer.js";
 import { addressable, World } from "./resolve/link.js";
 import { typeFor } from "./resolve/lookup.js";
 import type {
@@ -106,6 +107,13 @@ export class SemanticIndex {
 
   typeOf(id: string): SemanticSymbol | undefined {
     return this.world.typeOf(id);
+  }
+
+  elementTypeOf(id: string): SemanticSymbol | undefined {
+    const binding = this.world.ids.get(id);
+    const view = binding && this.world.view(binding.uri);
+    const info = binding && view && elementOf(view, binding);
+    if (info) return typeFor(this.world, info.context, info.type);
   }
 
   parameterType(id: string, position: number): SemanticSymbol | undefined {

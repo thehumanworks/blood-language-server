@@ -86,6 +86,10 @@ function member(
     if (call) return m.kind === "fn" || m.kind === "variant";
     return true;
   });
+  if (role === "member" && !call && choices.length > 1) {
+    const fields = choices.filter((b) => b.kind === "field");
+    if (fields.length === 1) return fields[0];
+  }
   return choices.length > 1 ? null : choices[0];
 }
 
@@ -164,7 +168,8 @@ export function resolvePath(view: View, path: Path, depth: number): Hit[] {
   for (let i = length - 2; i >= 0; i--) {
     prefix = parent(prefix);
     const owner = view.probe(prefix);
-    if (owner && nominal(owner) && owner.name === names[i]) mark(i, owner);
+    if (owner && (nominal(owner) || owner.kind === "layer") && owner.name === names[i])
+      mark(i, owner);
   }
   let prev: Binding | undefined = result;
   for (let i = length; i < names.length && prev; i++) {

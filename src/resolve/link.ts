@@ -422,16 +422,31 @@ export class View {
     return info ? { ...b, type: info.type } : b;
   }
 
+  private namespaceMembers(prefix: string): MemberContext {
+    if (!prefix || hidden(prefix)) return noMembers;
+    const members = (this.world.prefixes.get(prefix) ?? []).filter(
+      (b) => this.probe(b.qualifiedName)?.id === b.id,
+    );
+    const namespaces = this.world.namespaces(prefix);
+    return members.length || namespaces.length
+      ? { kind: "namespace", members, namespaces }
+      : noMembers;
+  }
+
   membersAt(offset: number): MemberContext {
     const text = this.file.source;
     let dot = offset;
     while (dot > 0 && /[A-Za-z0-9_#]/.test(text.charAt(dot - 1))) dot--;
     while (dot > 0 && /\s/.test(text.charAt(dot - 1))) dot--;
-    if (dot < 1 || text[dot - 1] !== ".") return noMembers;
+    if (dot < 1 || text[dot - 1] !== "." || text[dot - 2] === ".") return noMembers;
     let end = dot - 1;
     while (end > 0 && /\s/.test(text.charAt(end - 1))) end--;
     let start = end;
-    while (start > 0 && /[.A-Za-z0-9_#]/.test(text.charAt(start - 1))) start--;
+    while (start > 0 && /[.A-Za-z0-9_#]/.test(text.charAt(start - 1))) {
+      // In 0..p.f the double dot belongs to the range operator.
+      if (text[start - 1] === "." && text[start - 2] === ".") break;
+      start--;
+    }
     const prefix = text.slice(start, end).replaceAll("r#", "");
     const item = this.itemAt(start);
     const use = this.at(end);
@@ -446,6 +461,9 @@ export class View {
         }
       }
     }
+    // A layer's namespace can export ordinary helper functions. Its
+    // internal state and service implementations are not members to call.
+    if (b?.kind === "layer") return this.namespaceMembers(b.qualifiedName);
     if (b) {
       const isType = nominal(b);
       const owner = isType ? b : this.world.typeOf(b.id);
@@ -460,11 +478,10 @@ export class View {
       };
     }
     if (!prefix || hidden(prefix)) return noMembers;
-    for (const ns of [join(this.namespace(item), prefix), prefix]) {
-      const members = (this.world.prefixes.get(ns) ?? []).filter((b) => this.memberVisible(b));
-      const namespaces = this.world.namespaces(ns);
-      if (members.length || namespaces.length) return { kind: "namespace", members, namespaces };
+    if (prefix !== "std" && !prefix.startsWith("std.")) {
+      const relative = this.namespaceMembers(join(this.namespace(item), prefix));
+      if (relative.kind === "namespace") return relative;
     }
-    return noMembers;
+    return this.namespaceMembers(prefix);
   }
 }

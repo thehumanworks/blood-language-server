@@ -74,19 +74,39 @@ function conflict(world: World, b: Binding, name: string) {
     );
   }
   const destination = join(parent(b.qualifiedName), name);
-  if (b.ownerId) {
-    return world.membersOf(b.ownerId).some((m) => m.id !== b.id && m.name === name);
+  // Enum cases and service or trait operations reserve qualified keys.
+  // Struct fields and a layer's internal operation names do not.
+  const claimsMembers = (owner: Binding) => ["enum", "service", "trait"].includes(owner.kind);
+  const keys = new Set<string>();
+  if (b.kind !== "field") keys.add(destination);
+  if (claimsMembers(b)) {
+    for (const m of world.membersOf(b.id))
+      if (m.ownerId === b.id) keys.add(join(destination, m.name));
   }
-  // Explicit and derived impl markers share the ordinary definition table.
-  // The compiler joins trait and target slugs with this reserved infix.
-  if (name !== b.name && name.includes("_for_")) return true;
   if (
+    keys.size &&
     world.symbols.some(
-      (other) =>
-        (other.kind === "test" || other.kind === "prop") && other.qualifiedName === destination,
+      (other) => (other.kind === "test" || other.kind === "prop") && keys.has(other.qualifiedName),
     )
   )
     return true;
+  if (b.ownerId) {
+    return world
+      .namedMembers(b.ownerId, name)
+      .some((m) => m.id !== b.id && (b.kind !== "field" || m.kind === "field"));
+  }
+  const owners = world.globals.get(parent(destination));
+  if (
+    owners?.some(
+      (owner) =>
+        claimsMembers(owner) &&
+        world.namedMembers(owner.id, name).some((m) => m.ownerId === owner.id),
+    )
+  )
+    return true;
+  // Explicit and derived impl markers share the ordinary definition table.
+  // The compiler joins trait and target slugs with this reserved infix.
+  if (name !== b.name && name.includes("_for_")) return true;
   if (
     entry(world, destination) ||
     world.globals

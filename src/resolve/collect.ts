@@ -229,7 +229,7 @@ class Collector {
     // enclosing type. A rename is not a wire-format or ABI migration.
     if (
       rest.some((n) =>
-        ["Json", "JsonSchema", "Show", "Name", "FromName", "Enum", "BitFlags", "Soa"].includes(n),
+        ["Json", "JsonSchema", "Show", "Name", "FromName", "Enum", "BitFlags", "SoA"].includes(n),
       ) ||
       (rest.includes("cli") && (rest.includes("Value") || rest.includes("Command")))
     ) {
@@ -337,13 +337,14 @@ class Collector {
     this.item = before;
   }
 
-  private blockNode(node: Node, expected?: Hint) {
+  private blockNode(node: Node, expected?: Hint, callback?: Path) {
     const previous = this.block;
     this.block = span(node);
     const parts = children(node);
     for (const c of parts) {
       if (c.type === "block_params") {
         const params = children(c);
+        let position = 0;
         for (let i = 0; i < params.length; i++) {
           const p = params[i];
           if (p?.field === "name") {
@@ -354,6 +355,7 @@ class Collector {
               c.start,
               "parameter",
               type?.field === "type" ? spelling(this.text, type) : undefined,
+              callback && { callback, position: position++ },
             );
           } else if (p) this.walk(p);
         }
@@ -418,8 +420,8 @@ class Collector {
       }
     }
     if (node.type === "binary_expr") {
-      this.walk(left);
-      this.walk(right);
+      const hint = this.walk(left);
+      this.walk(right, op === "==" || op === "!=" ? hint : undefined);
     } else this.walk(node);
   }
 
@@ -537,7 +539,8 @@ class Collector {
     for (const c of children(node)) {
       if (c.field === "function") continue;
       if (c.type !== "argument") {
-        this.walk(c);
+        if (c.field === "body" && c.type === "block") this.blockNode(c, undefined, path);
+        else this.walk(c);
         continue;
       }
       const label = child(c, "label");

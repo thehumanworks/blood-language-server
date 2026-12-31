@@ -68,6 +68,18 @@ function callType(view: View, path: Path, b: Binding, depth: number): Evidence |
     }
   }
   if (!vars.includes(result)) return { type: result, context: b };
+  return receiverArgument(view, path, b, result, depth);
+}
+
+// Match a bare type parameter of the result or trailing closure against
+// the receiver's written type arguments. E.g. Vec<T>.sort_by(|T,T|...).
+function receiverArgument(
+  view: View,
+  path: Path,
+  b: Binding,
+  result: string,
+  depth: number,
+): Evidence | undefined {
   const formal = b.parameters?.[0]?.type;
   const hits = view.paths(path, depth + 1);
   if (!formal || !hits.at(-1)?.implicitReceiver) return;
@@ -79,6 +91,23 @@ function callType(view: View, path: Path, b: Binding, depth: number): Evidence |
   const position = argumentsOf(clean(formal)).indexOf(result);
   const type = argumentsOf(source.type)[position];
   if (type) return { type, context: source.context };
+}
+
+function elementType(view: View, source: Evidence | undefined): Evidence | undefined {
+  if (!source) return;
+  const square = /^\[([^;]+?)(?:;\d+)?\]$/.exec(source.type)?.[1];
+  if (square) return { type: square, context: source.context };
+  if (!/^(?:std\.)?Vec</.test(source.type)) return;
+  const spelling = source.type.split("<", 1)[0];
+  const nominal = spelling && view.world.view(source.context.uri)?.global(source.context, spelling);
+  if (nominal === null || (nominal && nominal.qualifiedName !== "std.Vec")) return;
+  const type = argumentsOf(source.type)[0];
+  if (type) return { type, context: source.context };
+  return;
+}
+
+export function elementOf(view: View, b: Binding) {
+  return elementType(view, bindingType(view, b, 0));
 }
 
 export function infer(
@@ -95,19 +124,23 @@ export function infer(
     if (type && hit?.symbol) return { context: hit.symbol, type: clean(type) };
     return;
   }
+  if ("callback" in hint) {
+    const fn = view.paths(hint.callback, depth + 1).at(-1)?.symbol;
+    const last = fn?.parameters?.at(-1)?.type;
+    if (!fn || !last) return;
+    const header = /^\s*\|([\w.,#\s]{1,1024})\|/.exec(last)?.[1];
+    const arg = header
+      ?.split(",")
+      [hint.position]?.trim()
+      .replace(/^(?:move|mut|view)\s+/, "");
+    if (!arg || !/^[\w.#]+$/.test(arg)) return;
+    const name = clean(arg);
+    if (parameters(fn).includes(name))
+      return receiverArgument(view, hint.callback, fn, name, depth);
+    return { type: name, context: fn };
+  }
   if ("element" in hint) {
-    const source = infer(view, hint.element, item, depth + 1);
-    if (!source) return;
-    const square = /^\[([^;]+?)(?:;\d+)?\]$/.exec(source.type)?.[1];
-    if (square) return { type: square, context: source.context };
-    if (!/^(?:std\.)?Vec</.test(source.type)) return;
-    const spelling = source.type.split("<", 1)[0];
-    const nominal =
-      spelling && view.world.view(source.context.uri)?.global(source.context, spelling);
-    if (nominal === null || (nominal && nominal.qualifiedName !== "std.Vec")) return;
-    const type = argumentsOf(source.type)[0];
-    if (type) return { type, context: source.context };
-    return;
+    return elementType(view, infer(view, hint.element, item, depth + 1));
   }
   if ("variant" in hint) {
     const variant = view.paths(hint.variant, depth + 1).at(-1)?.symbol;

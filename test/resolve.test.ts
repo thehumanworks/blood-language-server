@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type RenameResult, type SemanticFile, SemanticIndex } from "../src/resolve.js";
+import { standardLibrary } from "../src/stdlib.js";
 import { initializeSyntax, parseSyntax } from "../src/syntax.js";
 
 await initializeSyntax();
@@ -566,4 +567,96 @@ test("qualified and implicit variants distinguish the fields of each case", () =
   const renamed = apply(source, index.rename("a", first.selection.start, "count"));
   assert(renamed.includes("Choice.Left { count:1 }"));
   assert(renamed.includes(".Left { count: n }=>n, .Right { n:v }=>v"));
+});
+
+test("layer helpers and range operands complete as qualified paths", () => {
+  const index = workspace(...standardLibrary());
+  for (const [prefix, name] of [
+    ["std.sys.Stdio.Capture.", "feed_text"],
+    ["std.sys.Stdio.Capture.", "stdout_text"],
+    ["std.sys.Env.Test.", "set"],
+    ["0..std.", "num"],
+    ["0..std.num.", "min"],
+  ] as const) {
+    for (const suffix of ["", name.slice(0, 2), name]) {
+      const source = `fn f() { ${prefix}${suffix} }`;
+      index.update({ ...file("fn f() {}"), source, ...parseSyntax(source) });
+      for (const length of new Set([0, suffix.length])) {
+        const result = index.membersAt("a", source.indexOf(prefix) + prefix.length + length);
+        const candidates = result.members.map((m) => m.name).concat(result.namespaces);
+        assert.equal(result.kind, "namespace", source);
+        assert(candidates.includes(name), source);
+        assert(!candidates.includes("state"), source);
+        if (prefix === "std.sys.Stdio.Capture.") assert(!candidates.includes("read_in"));
+      }
+    }
+  }
+  const full = 'fn f() { std.sys.Stdio.Capture.feed_text("abc") }';
+  index.update(file(full));
+  assert.equal(index.resolveAt("a", full.indexOf("Capture"))?.symbol?.kind, "layer");
+  assert.equal(
+    index.resolveAt("a", full.indexOf("feed_text"))?.symbol?.qualifiedName,
+    "std.sys.Stdio.Capture.feed_text",
+  );
+});
+
+test("equality on a typed value or method result supplies the implicit variant owner", () => {
+  const source = `enum Maybe<T> { Yes { value:T }, No }
+fn f(m: Maybe<str>, counts: Map<str,u64>) {
+  assert m == .Yes("x") && m != .No
+  assert counts.lookup("a") == .Some(2)
+}`;
+  const index = workspace(...standardLibrary(), file(source));
+  for (const [name, expected] of [
+    ["Yes", "Maybe.Yes"],
+    ["No", "Maybe.No"],
+    ["Some", "std.Option.Some"],
+  ] as const) {
+    assert.equal(index.resolveAt("a", source.lastIndexOf(name))?.symbol?.qualifiedName, expected);
+  }
+});
+
+test("companion declarations conflict with enum cases in either direction", () => {
+  for (const source of [
+    "namespace scratch\npub enum A { C }\npub fn A.num() -> u64 {3}",
+    'namespace scratch\npub enum A { C }\npub fn scratch.A.num() -> u64 {3}\ntest "t" { assert A.num()==3 }',
+  ]) {
+    const index = workspace(file(source));
+    assert(!index.rename("a", source.indexOf("num"), "C").ok);
+    assert(!index.rename("a", source.indexOf("C"), "num").ok);
+  }
+  const ordinary = "struct A { x:u64 }\nfn A.num()->u64 { 3 }\nfn read(v:A)->u64 { v.x + A.num() }";
+  const index = workspace(file(ordinary));
+  const updated = apply(ordinary, index.rename("a", ordinary.indexOf("num"), "x"));
+  assert(updated.includes("v.x + A.x()"));
+  const soa = "@derive(std.SoA)\nstruct Point { x:u64 }";
+  assert(!workspace(file(soa)).rename("a", soa.indexOf("x:"), "fresh").ok);
+});
+
+test("namespace items and case names cannot take reserved operation or test keys", () => {
+  for (const kind of ["trait", "service"]) {
+    const source = `namespace scratch\npub ${kind} Counter { fn count() -> u64; }\npub fn Counter.mycount() -> u64 { 1 }`;
+    const index = workspace(file(source));
+    assert(!index.rename("a", source.indexOf("mycount"), "count").ok);
+  }
+  const source =
+    'namespace scratch\npub enum A { B }\ntest "A.C" { assert true }\ntest "Y.B" { assert true }';
+  const index = workspace(file(source));
+  assert(!index.rename("a", source.indexOf("B }"), "C").ok);
+  assert(!index.rename("a", source.indexOf("A {"), "Y").ok);
+});
+
+test("generic elements and trailing callback bindings resolve in the producer namespace", () => {
+  const definitions =
+    "namespace shop.cart\npub struct Line { amount:u64 }\npub fn list() -> Vec<Line> { [] }";
+  const consumer =
+    "namespace report\nstruct Line { unrelated:str }\nfn show() { let lines = shop.cart.list(); lines.sort_by { a,b => a.amount.cmp(b.amount) } }";
+  const index = workspace(...standardLibrary(), file(definitions), file(consumer, "b"));
+  const local = index.resolveAt("b", consumer.indexOf("lines ="))?.symbol;
+  assert(local);
+  assert.equal(index.elementTypeOf(local.id)?.qualifiedName, "shop.cart.Line");
+  for (const pos of [consumer.indexOf("a.amount"), consumer.indexOf("b.amount")]) {
+    assert.equal(index.resolveAt("b", pos + 2)?.symbol?.qualifiedName, "shop.cart.Line.amount");
+    assert.equal(index.membersAt("b", pos + 2).members[0]?.name, "amount");
+  }
 });
