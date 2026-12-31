@@ -12,26 +12,27 @@ The workspace is a set of roots, manifest boundaries, overlay snapshots and thei
 
 ## Language contract
 
-* Recover outlines, folding ranges and selection paths from the pinned Blood grammar. A synthetic repair must remain incomplete and never return a range into synthetic text. Bound parser time, nesting, node count, input size and background work. Give open buffers precedence over background work. Report a limit when analysis is truncated.
-* Prefer exact lexical and qualified bindings. Model shadowing, changing namespaces, visibility, member ownership and escaped names. Resolve references by declaration identity. Suppress ambiguous results. Read documentation and signatures from actual declarations. The standard library snapshot must identify its upstream revision. Complete partial names and recover call argument context while ignoring delimiters inside comments or literals.
-* Offer a rename only if affected occurrences are understood, destination names are legal, every target occurrence still resolves to its declaration and no untouched name changes binding. A project-wide rename requires a complete editable inventory. Reject ambiguous token roles, incomplete analysis and other unsafe cases. A changed closed file invalidates a pending edit. Version open document edits when supported. Results are simultaneous non-overlapping replacements.
-* Verify diagnostic quick fixes against current server state and source. Interpolation rewrites must keep the same hole and suffix. Semantic tokens are ascending, positive-length, disjoint, single-line and relative to the preceding token's start. Use client-supported legend entries only.
-* The base server needs neither a compiler nor a formatter. Native Blood diagnostics and Bloodier formatting are opt-in child processes selected by the launcher, never by a file in the repository. Require absolute executables. Use pipes without a shell, bound output and lifetime, and discard failed, stale or cancelled results. Format the current buffer over stdin. A successful edit reproduces the formatter output exactly.
+- Recover outlines, folding ranges and selection paths from the pinned Blood grammar. A synthetic repair must remain incomplete and never return a range into synthetic text. Bound parser time, nesting, node count, input size and background work. Give open buffers precedence over background work. Report a limit when analysis is truncated.
+- Prefer exact lexical and qualified bindings. Model shadowing, changing namespaces, visibility, member ownership and escaped names. Resolve references by declaration identity. Suppress ambiguous results. Read documentation and signatures from actual declarations. The standard library snapshot must identify its upstream revision. Complete partial names and recover call argument context while ignoring delimiters inside comments or literals.
+- Offer a rename only if affected occurrences are understood, destination names are legal, every target occurrence still resolves to its declaration and no untouched name changes binding. A project-wide rename requires a complete editable inventory. Reject ambiguous token roles, incomplete analysis and other unsafe cases. A changed closed file invalidates a pending edit. Version open document edits when supported. Results are simultaneous non-overlapping replacements.
+- Verify diagnostic quick fixes against current server state and source. Interpolation rewrites must keep the same hole and suffix. Semantic tokens are ascending, positive-length, disjoint, single-line and relative to the preceding token's start. Use client-supported legend entries only.
+- The base server needs neither a compiler nor a formatter. Native Blood diagnostics and Bloodier formatting are opt-in child processes selected by the launcher, never by a file in the repository. Require absolute executables. Use pipes without a shell, bound output and lifetime, and discard failed, stale or cancelled results. Format the current buffer over stdin. A successful edit reproduces the formatter output exactly.
 
 ## Verification before implementation
 
-Run each Python file here with Python 3.10+ and each JavaScript model with Node 22+. Models are independent of production code.
+Run the standard-library models with `npm run spec` using Python 3.10+ and Node 22+. The [optional coordinate proof](coordinates.md) has its own locked environment. Models are independent of production code.
 
-| Model | Checked property and scope |
-| --- | --- |
-| [wire.mjs](wire.mjs) | All chunk boundaries of one framed stream including two distinct ID types |
-| [session.py](session.py) | Reachability closure for two documents, four versions, two texts and a pending job with arbitrary close, reopen, disk and cancellation events |
-| [positions.py](positions.py) | Every string of length 0 through 4 over four scalar widths plus CR and LF, for UTF-8, UTF-16 and UTF-32 |
-| [compiler.py](compiler.py) | Two-file sync, coalescing, startup and restart, child and epoch freshness and convergence after inputs settle |
-| [syntax.mjs](syntax.mjs) | Half-open lookup with duplicate missing tokens and projection of synthetic end-of-file repairs |
-| [rename.py](rename.py) | Binding preservation under fixed visibility and priorities, including accidental capture of untouched names and declaration conflicts |
-| [assist.py](assist.py) | Active argument recovery for every well-nested prefix of length ≤7 over the abstract delimiter alphabet |
-| [editing.mjs](editing.mjs) | One-edit replacement boundaries, token deltas and suffix safety for interpolation |
+| Model                        | Checked property and scope                                                                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [wire.mjs](wire.mjs)         | All chunk boundaries of one framed stream including two distinct ID types                                                                     |
+| [session.py](session.py)     | Reachability closure for two documents, four versions, two texts and a pending job with arbitrary close, reopen, disk and cancellation events |
+| [positions.py](positions.py) | Every string of length 0 through 4 over four scalar widths plus CR and LF, for UTF-8, UTF-16 and UTF-32                                       |
+| [compiler.py](compiler.py)   | Two-file sync, coalescing, startup and restart, child and epoch freshness and convergence after inputs settle                                 |
+| [transfer.mjs](transfer.mjs) | Preorder reconstruction over all 6,918 ordered trees through 10 nodes and boundary values for packed fields                                   |
+| [syntax.mjs](syntax.mjs)     | Half-open lookup with duplicate missing tokens and projection of synthetic end-of-file repairs                                                |
+| [rename.py](rename.py)       | Binding preservation under fixed visibility and priorities, including accidental capture of untouched names and declaration conflicts         |
+| [assist.py](assist.py)       | Active argument recovery for every well-nested prefix of length ≤7 over the abstract delimiter alphabet                                       |
+| [editing.mjs](editing.mjs)   | One-edit replacement boundaries, token deltas and suffix safety for interpolation                                                             |
 
 The models establish properties in the stated finite domains. Faithful token classification, binding rules, parser fidelity, platform behavior and performance need separate tests. The checks cannot establish that every well-typed Blood program preserves its meaning under a refactoring.
 

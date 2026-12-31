@@ -147,21 +147,38 @@ export class Connection {
     const controller = new AbortController();
     this.active.set(id, controller);
     const { signal } = controller;
+    let response: unknown;
     try {
-      // Begin synchronously so notifications and requests observe input order.
-      const result = await this.handler.request(method, params, signal);
-      signal.throwIfAborted();
-      this.write({ jsonrpc: "2.0", id, result: result ?? null });
+      // A synchronous initialize reply must precede follow-up notifications,
+      // even if they arrive in a single transport chunk.
+      const output = this.handler.request(method, params, signal);
+      if (method === "shutdown") {
+        // A conforming client can exit immediately after our shutdown reply.
+        // Complete pending IDs before that reply and ignore late resolutions.
+        for (const [other, pending] of this.active) {
+          if (other === id) continue;
+          this.active.delete(other);
+          pending.abort();
+          this.fail(other, -32800, "Server shutting down");
+        }
+      }
+      const result = output instanceof Promise ? await output : output;
+      if (method !== "shutdown") signal.throwIfAborted();
+      response = { jsonrpc: "2.0", id, result: result ?? null };
     } catch (error) {
-      if (signal.aborted) this.fail(id, -32800, "Request cancelled");
-      else if (error instanceof RpcError) this.fail(id, error.code, error.message);
+      let problem: RpcError;
+      if (signal.aborted) problem = new RpcError(-32800, "Request cancelled");
+      else if (error instanceof RpcError) problem = error;
       else {
         this.log(`Request failed (${method}): ${error}`);
-        this.fail(id, -32603, "Internal error");
+        problem = new RpcError(-32603, "Internal error");
       }
-    } finally {
-      this.active.delete(id);
+      response = { jsonrpc: "2.0", id, error: { code: problem.code, message: problem.message } };
     }
+    // An embedded client may synchronously reuse an ID in its data callback.
+    if (this.active.get(id) !== controller) return;
+    this.active.delete(id);
+    this.write(response);
   }
 
   dispose(): void {

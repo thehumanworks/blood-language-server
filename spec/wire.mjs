@@ -8,9 +8,7 @@ const bodies = [
   bytes({ jsonrpc: "2.0", method: "b", id: "1" }),
   bytes({ jsonrpc: "2.0", method: "exit" }),
 ];
-const frames = bodies.map(
-  (body) => `Content-Length: ${body.length}\r\n\r\n${body}`,
-);
+const frames = bodies.map((body) => `Content-Length: ${body.length}\r\n\r\n${body}`);
 const wire = frames.join("");
 
 // Reference state after consuming n bytes, computed using known frame sizes

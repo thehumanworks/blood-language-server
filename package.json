@@ -27,10 +27,13 @@
     "vendor",
     "docs",
     "spec",
-    "NOTICE*"
+    "NOTICE*",
+    "examples",
+    "src",
+    "CONTRIBUTING.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && chmod +x dist/cli.js",
     "check": "biome check && tsc -p tsconfig.test.json --noEmit",
     "format": "biome check --write",
     "spec": "node scripts/models.mjs",
@@ -40,7 +43,10 @@
     "stdlib": "node scripts/stdlib.mjs",
     "prepack": "npm run build",
     "grammar": "node scripts/grammar.mjs",
-    "corpus": "node scripts/corpus.mjs"
+    "corpus": "node scripts/corpus.mjs",
+    "stress": "node scripts/stress.mjs",
+    "survey": "node scripts/survey.mjs",
+    "bench": "npm run build && npm run build:test && node scripts/benchmark.mjs"
   },
   "dependencies": {
     "vscode-languageserver-protocol": "3.18.7",
@@ -50,5 +56,9 @@
     "@biomejs/biome": "2.6.12",
     "@types/node": "22.20.8",
     "typescript": "6.0.3"
-  }
+  },
+  "bundleDependencies": [
+    "vscode-languageserver-protocol",
+    "web-tree-sitter"
+  ]
 }
