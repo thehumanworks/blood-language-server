@@ -1,6 +1,7 @@
 import { Worker } from "node:worker_threads";
 import type { ParseInput } from "./parser-worker.js";
 import type { Syntax } from "./syntax.js";
+import { type TreeMessage, unpackTree } from "./transfer.js";
 
 interface Job {
   text: string;
@@ -49,13 +50,13 @@ export class ParserQueue {
 
   private start(): Worker {
     const worker = new Worker(new URL("./parser-worker.js", import.meta.url), { execArgv: [] });
-    worker.on("message", (tree: Syntax | null) => {
+    worker.on("message", (tree: TreeMessage | null) => {
       if (worker !== this.worker || !this.current) return;
       const job = this.current;
       clearTimeout(this.deadline);
       this.current = undefined;
       if (job.signal.aborted) job.finish(undefined);
-      else if (tree) job.finish(tree);
+      else if (tree) job.finish(unpackTree(tree));
       else this.queue.push(job);
       this.run();
     });
