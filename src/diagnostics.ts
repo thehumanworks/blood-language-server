@@ -37,12 +37,17 @@ export function localDiagnostics(doc: Document, duplicates: readonly SemanticSym
     }),
   );
   for (const symbol of duplicates.slice(0, 100)) {
+    // Decoded titles can contain line breaks and trailing whitespace.
+    const name =
+      symbol.kind === "test" || symbol.kind === "prop"
+        ? JSON.stringify(symbol.qualifiedName)
+        : symbol.qualifiedName;
     local.push({
       severity: 1,
       code: "duplicate_definition",
       source: "blood-language-server",
       range: doc.source.range(symbol.selection),
-      message: `Duplicate definition of ${symbol.qualifiedName} in this package`,
+      message: `Duplicate definition of ${name} in this package`,
     });
   }
   return local;

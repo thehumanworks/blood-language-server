@@ -504,12 +504,19 @@ function variantParameters(text: string, node: SyntaxNode): Parameter[] | undefi
     });
 }
 
-function decodeEscape(raw: string): string {
+function decodeEscape(raw: string, result: Syntax, at: Span): string {
   if (raw[1] === "x" || raw[1] === "u") {
     const scalar = Number.parseInt(raw.slice(raw[1] === "x" ? 2 : 3), 16);
-    return scalar <= 0x10ffff && !(scalar >= 0xd800 && scalar <= 0xdfff)
-      ? String.fromCodePoint(scalar)
-      : raw;
+    if (raw[1] === "x" && scalar > 0x7f)
+      issue(result, at, "syntax.error", "Hex escapes in titles must be ASCII");
+    else if (
+      !Number.isFinite(scalar) ||
+      scalar > 0x10ffff ||
+      (scalar >= 0xd800 && scalar <= 0xdfff)
+    )
+      issue(result, at, "syntax.error", "Invalid Unicode scalar in title");
+    else return String.fromCodePoint(scalar);
+    return raw;
   }
   return (
     ({ "\\n": "\n", "\\r": "\r", "\\t": "\t", "\\0": "\0" } as Record<string, string>)[raw] ??
@@ -519,7 +526,7 @@ function decodeEscape(raw: string): string {
 
 // Only decode escape tokens. The grammar intentionally frames dollar holes in
 // test names as literal content, even if a hole contains another quoted string.
-function testName(text: string, token: SyntaxNode): string {
+function testName(text: string, token: SyntaxNode, result: Syntax): string {
   const raw = spelling(text, token);
   if (token.type === "raw_string") {
     const quote = raw.indexOf('"');
@@ -531,7 +538,7 @@ function testName(text: string, token: SyntaxNode): string {
   for (const part of token.children) {
     if (!part.named) continue;
     const value = spelling(text, part);
-    if (part.type === "escape_sequence") line += decodeEscape(value);
+    if (part.type === "escape_sequence") line += decodeEscape(value, result, part);
     else if (part.type === "string_dollar") line += "$";
     else if (block && !value.startsWith("$")) {
       const chunks = value.split(/\r\n?|\n/);
@@ -556,6 +563,7 @@ function declaredName(
   text: string,
   node: SyntaxNode,
   kind: DeclarationKind,
+  result: Syntax,
 ): { name: string; selection: Span } | undefined {
   if (kind === "impl") {
     const trait = child(node, "trait");
@@ -574,7 +582,7 @@ function declaredName(
   if (!last) return;
   const name =
     kind === "test" || kind === "prop"
-      ? testName(text, last)
+      ? testName(text, last, result)
       : words.map((n) => identifier(text, n)).join(".");
   return { name, selection: span(last) };
 }
@@ -585,8 +593,9 @@ function declaration(
   kind: DeclarationKind,
   namespace: string,
   docs: Map<number, DocBlock>,
+  result: Syntax,
 ): Declaration | undefined {
-  const named = declaredName(text, node, kind);
+  const named = declaredName(text, node, kind, result);
   if (!named) return;
   const lines: string[] = [];
   let prelude = false;
@@ -647,7 +656,7 @@ function indexDeclarations(result: Syntax, text: string): void {
         continue;
       }
       if (kind === "test" && node.children.some((n) => n.type === "prop")) kind = "prop";
-      const decl = declaration(text, node, kind, namespace, docs);
+      const decl = declaration(text, node, kind, namespace, docs, result);
       if (!decl) continue;
       // Only members can stop at a signature. A contract may otherwise
       // absorb the body and turn a return value into a shorthand field.

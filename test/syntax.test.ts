@@ -448,6 +448,18 @@ test("test titles decode scalar escapes and literal dollar signs while raw title
   );
 });
 
+test("invalid numeric escapes cannot produce complete test or property titles", () => {
+  for (const sequence of ["\\x80", "\\u{d800}", "\\u{110000}"]) {
+    const source = `prop "${sequence}" {}`;
+    const parsed = parseSyntax(source);
+    assert(!parsed.complete);
+    const [error] = parsed.diagnostics;
+    assert.equal(error?.code, "syntax.error");
+    assert.equal(source.slice(error.start, error.end), sequence);
+  }
+  complete('test r#"\\x80"# {}\nprop "\\x7f\\u{10ffff}" {}');
+});
+
 test("trailing whitespace at the end of an unfinished block remains in the body", () => {
   const text = "fn f(x:u64){ let y = x\n ";
   const s = parseSyntax(text);

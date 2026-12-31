@@ -83,13 +83,7 @@ function conflict(world: World, b: Binding, name: string) {
     for (const m of world.membersOf(b.id))
       if (m.ownerId === b.id) keys.add(join(destination, m.name));
   }
-  if (
-    keys.size &&
-    world.symbols.some(
-      (other) => (other.kind === "test" || other.kind === "prop") && keys.has(other.qualifiedName),
-    )
-  )
-    return true;
+  for (const key of keys) if (world.titles.has(key)) return true;
   if (b.ownerId) {
     return world
       .namedMembers(b.ownerId, name)

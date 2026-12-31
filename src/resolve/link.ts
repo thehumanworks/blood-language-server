@@ -25,8 +25,12 @@ export function hidden(name: string) {
   return name === "std.rt" || name.startsWith("std.rt.");
 }
 
+export function testTitle(b: Binding) {
+  return b.kind === "test" || b.kind === "prop";
+}
+
 export function addressable(b: Binding) {
-  return !b.ownerId && !["namespace", "test", "prop", "manifest", "impl"].includes(b.kind);
+  return !b.ownerId && !testTitle(b) && !["namespace", "manifest", "impl"].includes(b.kind);
 }
 
 function add<T>(map: Map<string, T[]>, key: string, value: T) {
@@ -49,6 +53,8 @@ export class World {
   private spacesDirty = true;
   readonly ids = new Map<string, Binding>();
   readonly globals = new Map<string, Binding[]>();
+  // Titles reserve a declaration key but never participate in name lookup.
+  readonly titles = new Map<string, Binding[]>();
   readonly prefixes = new Map<string, Binding[]>();
   readonly prelude = new Map<string, string>();
   private readonly owned = new Map<string, Binding[]>();
@@ -79,6 +85,7 @@ export class World {
       this.ids.set(b.id, b);
       if (b.ownerId) add(this.owned, b.ownerId, b);
       if (b.kind === "variant") this.variants.set(b.name, (this.variants.get(b.name) ?? 0) + 1);
+      if (testTitle(b)) add(this.titles, b.qualifiedName, b);
       if (!addressable(b)) continue;
       add(this.globals, b.qualifiedName, b);
       add(this.prefixes, parent(b.qualifiedName), b);
@@ -95,6 +102,7 @@ export class World {
     this.all = undefined;
     if (old) {
       const names = new Set<string>();
+      const titles = new Set<string>();
       const prefixes = new Set<string>();
       for (const b of old.globals) {
         this.ids.delete(b.id);
@@ -104,6 +112,7 @@ export class World {
           if (remaining) this.variants.set(b.name, remaining);
           else this.variants.delete(b.name);
         }
+        if (testTitle(b)) titles.add(b.qualifiedName);
         if (!addressable(b)) continue;
         names.add(b.qualifiedName);
         prefixes.add(parent(b.qualifiedName));
@@ -112,6 +121,7 @@ export class World {
       for (const b of old.locals) this.ids.delete(b.id);
       for (const [keys, table] of [
         [names, this.globals],
+        [titles, this.titles],
         [prefixes, this.prefixes],
       ] as const) {
         for (const key of keys) {

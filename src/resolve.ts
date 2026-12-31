@@ -10,9 +10,10 @@ export { canUseBareIdentifier } from "./resolve/names.js";
 
 import { collect } from "./resolve/collect.js";
 import { elementOf } from "./resolve/infer.js";
-import { addressable, World } from "./resolve/link.js";
+import { addressable, testTitle, World } from "./resolve/link.js";
 import { typeFor } from "./resolve/lookup.js";
 import type {
+  Binding,
   MemberContext,
   Occurrence,
   RenameResult,
@@ -103,15 +104,18 @@ export class SemanticIndex {
   duplicateDeclarations(uri: string): readonly SemanticSymbol[] {
     const file = this.files.get(uri);
     if (!file?.complete) return [];
-    return file.globals.filter(
-      (b) =>
-        addressable(b) &&
-        this.world.globals.get(b.qualifiedName)?.some((other) => {
-          if (b.id === other.id) return false;
-          const origin = this.files.get(other.uri);
-          return origin?.complete && origin.packageId === file.packageId;
-        }),
-    );
+    return file.globals.filter((b) => {
+      if (!addressable(b) && !testTitle(b)) return false;
+      const conflicts = (other: Binding) => {
+        if (b.id === other.id) return false;
+        const origin = this.files.get(other.uri);
+        return origin?.complete && origin.packageId === file.packageId;
+      };
+      return (
+        this.world.globals.get(b.qualifiedName)?.some(conflicts) ||
+        this.world.titles.get(b.qualifiedName)?.some(conflicts)
+      );
+    });
   }
 
   typeOf(id: string): SemanticSymbol | undefined {

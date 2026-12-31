@@ -83,6 +83,45 @@ test("diagnostics refresh same-size sibling edits, membership, additions and rem
   assert.equal((await check()).status, "issues");
 });
 
+test("quoted test and property duplicates respect package and document coverage", async (t) => {
+  const { check, write, remove } = project(t);
+  const source = 'namespace demo\ntest "🩸 sample" { assert true }\n';
+  const property = 'prop "🩸 sample" { assert true }';
+  write("lib_tests.blood", `namespace demo\n${property}`);
+  const duplicate = await check("main_tests.blood", source);
+  assert.equal(duplicate.status, "issues");
+  assert.equal(duplicate.scope, "package");
+  assert.deepEqual(
+    duplicate.diagnostics.map((d) => d.code),
+    ["duplicate_definition"],
+  );
+  assert.deepEqual(duplicate.diagnostics[0]?.range, {
+    start: { line: 1, character: 5 },
+    end: { line: 1, character: 16 },
+  });
+  for (const title of ["🩸 sample ", "🩸 Sample"])
+    assert.equal(
+      (await check("main_tests.blood", source.replace("🩸 sample", title))).status,
+      "clean",
+    );
+  remove("package.blood");
+  assert.deepEqual((await check("main_tests.blood", source)).diagnostics, []);
+  const local = await check("main_tests.blood", source + property);
+  assert.equal(local.scope, "document");
+  assert.deepEqual(
+    local.diagnostics.map((d) => d.code),
+    ["duplicate_definition", "duplicate_definition"],
+  );
+  const multiline = await check("main_tests.blood", 'test "a\\nb" {}\nprop "a\\u{a}b" {}');
+  assert.equal(
+    multiline.diagnostics[0]?.message,
+    'Duplicate definition of "a\\nb" in this package',
+  );
+  const malformed = await check("main_tests.blood", source + property.slice(0, -1));
+  assert(malformed.diagnostics.some((d) => d.code.startsWith("syntax.")));
+  assert(!malformed.diagnostics.some((d) => d.code === "duplicate_definition"));
+});
+
 test("one-shot overlays never shadow a later file's on-disk siblings", async (t) => {
   const { check, write, root } = project(t);
   write("main.blood", same);

@@ -84,14 +84,26 @@ test("duplicate declarations are refreshed on disk changes and cleared on repair
     start: { line: 1, character: 7 },
     end: { line: 1, character: 11 },
   });
-  write("lib.blood", same.replace("same", "other"));
-  peer.notify("workspace/didChangeWatchedFiles", { changes: [{ type: 2, uri: uri("lib.blood") }] });
+  const editSibling = (source: string) => {
+    write("lib.blood", source);
+    peer.notify("workspace/didChangeWatchedFiles", {
+      changes: [{ type: 2, uri: uri("lib.blood") }],
+    });
+  };
+  editSibling(same.replace("same", "other"));
   await reports((p) => p.version === 1 && !p.diagnostics.length);
   const list = await peer.request<SymbolInformation[]>("workspace/symbol", { query: "other" });
   assert.deepEqual(
     list.map((s) => s.location.uri),
     [uri("lib.blood")],
   );
+  editSibling('namespace demo\ntest "same" { assert true }');
+  const collision = await reports((p) =>
+    p.diagnostics.some((d) => d.code === "duplicate_definition"),
+  );
+  assert.deepEqual(collision.diagnostics[0]?.range, errors.diagnostics[0]?.range);
+  editSibling('namespace demo\ntest "other" { assert true }');
+  await reports((p) => p.version === 1 && !p.diagnostics.length);
   await peer.close();
 });
 

@@ -55,6 +55,21 @@ Treat returned records as immutable and reacquire symbol IDs after updates.
   projections at 24 steps. Missing or ambiguous evidence can leave uses
   without targets. Reference counts only include identified sites.
 
+## Duplicate definitions
+
+The editor and MCP report `duplicate_definition` on each matching declaration
+in the requested file. A quoted `test` or `prop` title reserves the same key
+as a top-level definition. For example, under `namespace demo;`, both
+`test "sample"` and `fn sample()` claim `demo.sample`. The parser decodes
+escapes in ordinary strings and preserves raw string content. Dots in a
+title stay in the text, so `test "other.sample"` claims `demo.other.sample`.
+Titles stay out of name lookup, completion and rename targets.
+
+The index compares complete files in the same package. When the workspace
+cannot establish package membership, the local check only reports collisions
+within the document. Use the compiler to check generated declarations and
+cross-package conflicts.
+
 ## Edit guarantees and limits
 
 The [planner](../src/resolve/refactor.ts) normalizes escaped names, checks

@@ -488,6 +488,51 @@ test("duplicate reporting ignores fields, namespace repeats, other packages and 
   assert.deepEqual(index.duplicateDeclarations("a"), []);
 });
 
+test("test and property titles reserve lexical keys without entering name lookup", () => {
+  const source = [
+    "namespace p",
+    'test "sub.sam\\u{70}le" { assert true }',
+    'prop "sample" { assert true }',
+    "fn sub.sample() {}",
+    "fn caller() { sample() }",
+  ].join("\n");
+  const sibling = file('namespace p.sub\nprop r#"sample"# { assert true }', "b");
+  const foreign = file("namespace p\nfn sample() {}", "c", "other");
+  const index = workspace(file(source), sibling);
+  const call = source.lastIndexOf("sample");
+  const kinds = (uri: string) => index.duplicateDeclarations(uri).map((s) => s.kind);
+  assert.deepEqual(
+    index.duplicateDeclarations("a").map((s) => s.qualifiedName),
+    ["p.sub.sample"],
+  );
+  assert.deepEqual(kinds("b"), ["prop"]);
+  assert.equal(index.resolveAt("a", call)?.symbol, undefined);
+  assert.deepEqual(
+    index.inNamespace("p").map((s) => s.name),
+    ["caller"],
+  );
+  for (const offset of [source.indexOf("sub."), source.indexOf('"sample"')]) {
+    assert.equal(index.prepareRename("a", offset), undefined);
+    assert(!index.rename("a", offset, "other").ok);
+  }
+  const fork = index.fork();
+  index.update({ ...sibling, complete: false });
+  assert.deepEqual(index.duplicateDeclarations("a"), []);
+  index.update(foreign);
+  assert.deepEqual(index.duplicateDeclarations("a"), []);
+  index.update(file("namespace p\npriv fn r#sample() {}", "b"));
+  assert.deepEqual(kinds("a"), ["prop"]);
+  assert.deepEqual(kinds("b"), ["fn"]);
+  assert.equal(index.resolveAt("a", call)?.symbol?.uri, "b");
+  assert.deepEqual(index.duplicateDeclarations("c"), []);
+  assert.deepEqual(
+    fork.duplicateDeclarations("a").map((s) => s.kind),
+    ["test"],
+  );
+  fork.remove("b");
+  assert.deepEqual(fork.duplicateDeclarations("a"), []);
+});
+
 test("collection and payload types preserve the declaration environment", () => {
   const std = {
     ...file(
