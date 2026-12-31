@@ -1,6 +1,6 @@
 {
   "name": "blood-language-server",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Editor-independent language server and analysis tools for Blood",
   "repository": {
     "type": "git",

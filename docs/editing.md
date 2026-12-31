@@ -6,6 +6,8 @@ Request `textDocument/semanticTokens/full` or `textDocument/semanticTokens/range
 
 The encoder walks the syntax tree once in source order. A resolved declaration or reference refines the role of an identifier at the same span. For instance, a function parameter retains its role in both `"$name"` and `"${name}"`. Syntax supplies a fallback for unresolved names, so a token color alone cannot establish which declaration a use refers to. Shared field and value spellings receive a single token. Ordinary and block strings split around interpolation holes. Raw, byte and C strings stay literal, as do test names.
 
+Blood distinguishes [`self` from `Self`](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/compiler/syntax/parse/token/kinds.blood#L30-L31). The expression `self` retains the `keyword` token even in a type refinement like `type Month = u8 where self >= 1 && self <= 12`. The built-in type `Self` receives `type` with the `defaultLibrary` modifier. Escaped names such as `r#self` follow ordinary identifier rules.
+
 A range clips spans at the requested boundaries. The first delta still starts at the beginning of the document. Every line fragment excludes CR and LF. Start columns and lengths use the negotiated position encoding. The next column delta is relative to the preceding token's start on that line.
 
 ## Code actions

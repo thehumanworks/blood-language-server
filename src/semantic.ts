@@ -247,7 +247,8 @@ export function semanticTokens(
     const parent = stack.at(-1)?.type;
     switch (type) {
       case "self":
-        return name(node);
+        // The keyword can resolve to a type in a refinement such as `where self >= 1`.
+        return out.send(start, end, "keyword");
       case "interpolation_name":
         out.send(start, start + 1, "operator");
         return name(node, start + 1);

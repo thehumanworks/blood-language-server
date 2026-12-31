@@ -13,7 +13,7 @@ import { type Handler, invalid, type Params, RpcError, record } from "./rpc.js";
 import { localPath } from "./text.js";
 import { Workspace } from "./workspace.js";
 
-export const version = "0.1.0";
+export const version = "0.1.1";
 
 export interface ServerOptions {
   /** Absolute paths chosen by the launcher for trusted workspaces. */

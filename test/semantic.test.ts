@@ -164,6 +164,30 @@ fn f(r#fn: u64, str: str, scope: str) -> u64 {
   assert(tokens('Package { name: "sample" }').includes("name:property"));
 });
 
+test("self expressions remain keywords regardless of resolution, distinct from Self and names", () => {
+  const text = [
+    "type Month = u8 where self >= 1 && self <= 12",
+    "fn Count.next(x: Count) { self.r#type(true, 'a') }",
+    "trait Copy { fn clone(x: Self) -> Self; }",
+    "@self fn f(r#self: u64) -> u64 { r#self }",
+  ].join("\n");
+  for (const encoding of encodings) {
+    assert.deepEqual(
+      tokens(text, encoding).filter((token) => /^(?:r#)?[sS]elf:/.test(token)),
+      [
+        "self:keyword",
+        "self:keyword",
+        "self:keyword",
+        "Self:type:defaultLibrary",
+        "Self:type:defaultLibrary",
+        "self:decorator",
+        "r#self:parameter:declaration",
+        "r#self:parameter",
+      ],
+    );
+  }
+});
+
 test("literal data stays literal and single-line, including empty lines and clipped ranges", () => {
   const text = `test "$a \${b}" { let raw = r##"$a"##; b"bytes"; c"c" }`;
   const full = tokens(text).filter((t) => t.endsWith(":string"));
