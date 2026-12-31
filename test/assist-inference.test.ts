@@ -201,3 +201,31 @@ test("unknown and private element bindings do not borrow fields from a similarly
   index.remove("file:///privacy.blood");
   index.remove("file:///other.blood");
 });
+
+test("foreign collection and match results retain their declaring namespace", () => {
+  put(
+    "file:///shop.blood",
+    `namespace shop
+    pub struct Line { qty: u64 }
+    pub fn Line.total(line: Line)->u64 { line.qty }
+    pub fn list() -> Vec<Line> { [Line { qty: 1 }] }
+    pub enum Status { Open, Paid }
+    pub fn status() -> Status { .Open }`,
+    0,
+    "shop",
+  );
+  function choices(body: string) {
+    const source = `namespace app\nstruct Line { local: bool }\nfn f() { ${body}`;
+    const doc = put("file:///app.blood", source.replace("^", ""), source.indexOf("^"), "app");
+    return completion(doc).items.map((i) => i.label);
+  }
+  for (const suffix of ["total() }", "() }", ""]) {
+    assert.deepEqual(choices(`let lines = shop.list(); lines[0].^${suffix}`), ["qty", "total"]);
+  }
+  assert.deepEqual(choices("shop.list()[0].^"), ["qty", "total"]);
+  for (const suffix of ["Open => 0, .Paid => 1 } }", " => 0, .Paid => 1 } }", ""]) {
+    assert.deepEqual(choices(`match shop.status() { .^${suffix}`), ["Open", "Paid"]);
+  }
+  index.remove("file:///shop.blood");
+  index.remove("file:///app.blood");
+});

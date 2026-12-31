@@ -23,22 +23,31 @@ function companion(type: string): string[] {
 
 // Compare concrete specializations only when all arguments are simple.
 // Nested types need full substitution, which the compiler performs.
-function compatible(actual: string, declared: string) {
+function compatible(context: AssistContext, actual: string, declared: string) {
   const list = /<([\w.,]+)>$/;
   const args = list.exec(actual)?.[1]?.split(",");
   const expected = list.exec(declared)?.[1]?.split(",");
   if (!args || !expected) return true;
-  return expected.every((type, i) => /^[A-Z]$/.test(type) || !args[i] || args[i] === type);
+  return expected.every((type, i) => {
+    const arg = args[i];
+    if (!arg || arg === type || /^[A-Z]$/.test(type)) return true;
+    // An inferred Map.new() retains the return type Map<K,V> until
+    // checking. K can still specialize to str. A real nominal K cannot.
+    return (
+      /^[A-Z]$/.test(arg) && !context.index.resolveTypeAt(context.document.uri, context.offset, arg)
+    );
+  });
 }
 
-function acceptsBuiltin(actual: string, fn: SemanticSymbol) {
+function acceptsBuiltin(context: AssistContext, actual: string, fn: SemanticSymbol) {
   const first = normalized(fn.parameters?.[0]?.type);
   if (!first) return false;
   if (actual.startsWith("[")) {
     const slice = actual.replace(/;[^;\]]+\]$/, "]");
     return first === "[T]" || first === slice;
   }
-  if (actual.startsWith("buf<")) return first.startsWith("buf<") && compatible(actual, first);
+  if (actual.startsWith("buf<"))
+    return first.startsWith("buf<") && compatible(context, actual, first);
   return first === actual;
 }
 
@@ -168,7 +177,10 @@ function expressionType(
           .inNamespace(group)
           .find(
             (s) =>
-              s.kind === "fn" && s.name === method && !s.private && acceptsBuiltin(receiver, s),
+              s.kind === "fn" &&
+              s.name === method &&
+              !s.private &&
+              acceptsBuiltin(context, receiver, s),
           );
         if (target) return target.type;
       }
@@ -200,7 +212,7 @@ function expressionType(
   }
 }
 
-function receiverType(context: AssistContext, dot: SyntaxNode) {
+function receiverType(context: AssistContext, dot: SyntaxNode, depth = 0): string | undefined {
   const token = previous(context.syntax, before(context.syntax, dot.start));
   if (!token) return;
   const path = pathAt(context.syntax, token.start);
@@ -231,7 +243,54 @@ function receiverType(context: AssistContext, dot: SyntaxNode) {
       }
     }
   }
-  return expressionType(context, expr ?? token);
+  const known = expressionType(context, expr ?? token);
+  if (known || depth >= 4 || !["identifier", "raw_identifier"].includes(token.type)) return known;
+  // A primitive operation can return a record whose fields are absent
+  // from the nominal index for this local, such as split_once().after.
+  const {
+    index,
+    syntax,
+    document: {
+      uri,
+      source: { text },
+    },
+  } = context;
+  const inner = previous(syntax, before(syntax, token.start));
+  if (inner?.type !== ".") return;
+  const type = receiverType(context, inner, depth + 1);
+  const owner = type && index.resolveTypeAt(uri, inner.start, type);
+  if (!owner) return;
+  const label = identifier(text, token);
+  const fields = index
+    .membersOf(owner.id, uri)
+    .filter((s) => s.kind === "field" && s.name === label);
+  const field = fields[0];
+  if (fields.length === 1 && field?.type)
+    return index.typeOf(field.id)?.qualifiedName ?? field.type;
+}
+
+// Resolve an indexed expression in the collection's declaration environment.
+// A function returning Vec<Line> may live in a different package which owns
+// its own Line, including when the caller defines a second Line.
+function indexedOwner(context: AssistContext, dot: SyntaxNode) {
+  const {
+    syntax,
+    index,
+    document: { uri },
+  } = context;
+  const token = previous(syntax, before(syntax, dot.start));
+  if (token?.type !== "]") return;
+  const subscript = pathAt(syntax, token.start).at(-2);
+  if (
+    subscript?.type !== "index_expr" ||
+    subscript.children.some((n) => n.type === ".." || n.type === "spread")
+  )
+    return;
+  const object = child(subscript, "object");
+  if (!object) return;
+  const name = child(object, "function") ?? object;
+  const selected = index.resolveAt(uri, name.end)?.symbol;
+  if (selected) return index.elementTypeOf(selected.id);
 }
 
 /** Keep qualified functions on their type. A dot call on a value additionally
@@ -268,6 +327,7 @@ export function members(context: AssistContext, dot: SyntaxNode): MemberContext 
   const direct = result.receiver && index.typeOf(result.receiver.id);
   const owner =
     direct ??
+    indexedOwner(context, dot) ??
     (fallback && /^[\w.]+$/.test(type)
       ? index.resolveTypeAt(document.uri, dot.start, type)
       : undefined);
@@ -282,7 +342,7 @@ export function members(context: AssistContext, dot: SyntaxNode): MemberContext 
         if (s.kind !== "fn" || !first) return false;
         return (
           (first === "Self" || index.parameterType(s.id, 0)?.id === owner.id) &&
-          compatible(type, normalized(first))
+          compatible(context, type, normalized(first))
         );
       }),
     };
@@ -298,7 +358,7 @@ export function members(context: AssistContext, dot: SyntaxNode): MemberContext 
         symbol.kind === "fn" &&
         !symbol.private &&
         !methods.has(symbol.name) &&
-        acceptsBuiltin(type, symbol)
+        acceptsBuiltin(context, type, symbol)
       ) {
         methods.set(symbol.name, symbol);
       }

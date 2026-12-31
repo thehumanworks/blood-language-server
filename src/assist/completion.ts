@@ -90,8 +90,13 @@ function implicitVariants(context: AssistContext, dot: SyntaxNode, path: SyntaxN
     path[bodyIndex - 1]?.type === "fn_item" &&
     tail?.start === dot.start &&
     !path[bodyIndex]?.children.some((n) => n.start > dot.start && n.type === "statement");
-  if (prev.type === "is") {
-    const value = previous(syntax, before(syntax, prev.start));
+  if (prev.type === "is" || prev.type === "==" || prev.type === "!=") {
+    let value = previous(syntax, before(syntax, prev.start));
+    if (value?.type === ")") {
+      const call = pathAt(syntax, value.start).at(-2);
+      const callee = call && child(call, "function");
+      if (callee) value = previous(syntax, before(syntax, callee.end));
+    }
     const symbol = value && symbolAt(value.start);
     if (symbol) owner = index.typeOf(symbol.id);
   } else if (prev.type === "return" || isTail) {
@@ -112,8 +117,23 @@ function implicitVariants(context: AssistContext, dot: SyntaxNode, path: SyntaxN
   }
   if (!owner && (prev.type === "{" || prev.type === ",")) {
     const match = path.findLast((n) => n.type === "match_expr");
-    const value = match && child(match, "value");
-    const symbol = value && symbolAt(value.start);
+    let value = match && child(match, "value");
+    // With an unfinished first arm, a recovery tree can treat the arm
+    // block as a trailing closure. Require a real match token immediately
+    // before the callee to avoid inferring from an unrelated block.
+    if (!value && prev.type === "{") {
+      const end = previous(syntax, before(syntax, prev.start));
+      const call = end?.type === ")" && pathAt(syntax, end.start).at(-2);
+      if (
+        call &&
+        (call.type === "call_expr" || call.type === "generic_call_expr") &&
+        previous(syntax, before(syntax, call.start))?.type === "match"
+      )
+        value = call;
+    }
+    const head = value && (child(value, "function") ?? value);
+    const name = head && previous(syntax, before(syntax, head.end));
+    const symbol = name && symbolAt(name.start);
     if (symbol) owner = index.typeOf(symbol.id);
   }
   if (owner?.kind !== "enum") return [];
@@ -193,7 +213,18 @@ export function completion(context: AssistContext): CompletionList {
   if (zone === "blocked") return empty;
   const range = word(text, offset);
   const { start, end, raw, prefix } = range;
-  const prev = previous(syntax, before(syntax, start));
+  let prev = previous(syntax, before(syntax, start));
+  // Removing the middle segment of a qualified path can turn its two
+  // dots into one range token. Recover only a namespace or type boundary.
+  if (
+    prev?.type === ".." &&
+    prev.start + 1 === offset &&
+    /[A-Za-z_]/.test(text.charAt(offset + 1))
+  ) {
+    const left = index.membersAt(document.uri, offset);
+    if (left.kind === "namespace" || left.kind === "type")
+      prev = { ...prev, type: ".", end: offset };
+  }
   const path = pathAt(syntax, Math.max(0, Math.min(offset - 1, start)));
   const member = prev?.type === ".";
   const type =
@@ -208,6 +239,7 @@ export function completion(context: AssistContext): CompletionList {
   if (!member && /^\d/.test(prefix)) return empty;
   const candidates = new Map<string, Candidate>();
   const folded = prefix.toLowerCase();
+  const existing = text.slice(start + (raw ? 2 : 0), end);
   const add = (candidate: Candidate) => {
     const { label } = candidate;
     if (!label.toLowerCase().startsWith(folded)) return;
@@ -229,7 +261,7 @@ export function completion(context: AssistContext): CompletionList {
   const keywords = (words: string) => {
     if (!raw) for (const label of words.split(" ")) add({ label, kind: Kind.Keyword, rank: 5 });
   };
-  if (member) {
+  if (prev?.type === ".") {
     const result = members(context, prev);
     instance = result.kind === "value";
     const symbols =
@@ -277,12 +309,19 @@ export function completion(context: AssistContext): CompletionList {
     }
   }
 
+  // Keep the current word available even in a truncated namespace list.
+  const limit = 200;
+  if (candidates.size > limit && candidates.has(existing)) {
+    for (const item of candidates.values()) if (item.label !== existing) item.rank++;
+    const current = candidates.get(existing);
+    if (current) current.rank = 0;
+  }
   const ordered = [...candidates.values()].sort(
     (a, b) => a.rank - b.rank || (a.label < b.label ? -1 : 1),
   );
   const editRange = document.source.range(range);
   const itemsOut = ordered
-    .slice(0, 200)
+    .slice(0, limit)
     .map(({ label, kind, rank, symbol, suffix }): CompletionItem => {
       const requiresEscape = member
         ? label === "mut" || label === "move"

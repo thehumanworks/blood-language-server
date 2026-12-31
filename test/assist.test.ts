@@ -365,3 +365,74 @@ test("large namespaces request a narrower prefix and local names shadow outer de
   const ambiguous = query("namespace p\npub fn value() {}\npub fn value() {}\nfn f() { p.va^ }");
   assert.deepEqual(labels(ambiguous), []);
 });
+
+test("unconstrained container constructors retain possible specializations", () => {
+  for (const call of ["m.in^sert_str_view(s,1)", "m.in^(s,1)", "m.^"]) {
+    const context = query(
+      `fn count(s: str) -> Map<str, u64> { let m = Map.new()\n ${call}\n m }`,
+      withStd,
+    );
+    const candidates = labels(context);
+    assert(candidates.includes("insert_str_view"), call);
+  }
+  for (const type of ["u64", "K"]) {
+    const context = query(`struct K {} fn f(m: Map<${type},u64>) { m.in^ }`, withStd);
+    assert(!labels(context).includes("insert_str_view"), type);
+  }
+});
+
+test("layer companions and namespaces after a range allow replacement or insertion", () => {
+  for (const [prefix, name, suffix] of [
+    ["std.sys.Stdio.Capture.", "feed_text", '("data")'],
+    ["std.sys.Stdio.Capture.", "stdout_text", "()?"],
+    ["std.sys.Env.Test.", "set", '("x", "y")'],
+    ["for i in 0..std.", "num", ".min(1,2) {}"],
+    ["for i in 0..std.num.", "min", "(1,2) {}"],
+  ] as const) {
+    for (const keep of [false, true])
+      for (const typed of [0, 2]) {
+        const word = `${name.slice(0, typed)}^${keep ? name.slice(typed) : ""}`;
+        const context = query(`fn f() { ${prefix}${word}${suffix} }`, withStd);
+        const item = completion(context).items.find((i) => i.label === name);
+        assert(item, `${prefix}${word}${suffix}`);
+        const { range, newText } = edit(item);
+        const applied = context.document.source.apply([{ range, text: newText }]);
+        assert.equal(applied.text, `fn f() { ${prefix}${name}${suffix} }`);
+      }
+  }
+});
+
+test("implicit enum variants complete after equality checks and call results", () => {
+  const prefix = "enum Maybe<T> { Yes(T), No }\nfn f(m: Maybe<str>, n: Map<str,u64>) { ";
+  for (const [expr, expected] of [
+    ['assert m == .Ye^s("x")', "Yes"],
+    ['assert m == .^("x")', "Yes"],
+    ["assert m != .N^o", "No"],
+    ['assert n.lookup("x") == .So^me(2)', "Some"],
+    ['assert n.lookup("x") == .^(2)', "Some"],
+  ] as const) {
+    const doc = query(`${prefix}${expr} }`, withStd);
+    assert(labels(doc).includes(expected), expr);
+    if (expr.includes("s(") || expr.includes("me(")) {
+      assert(hover(doc));
+      assert(signatureHelp({ ...doc, offset: doc.document.source.text.lastIndexOf("(") + 1 }));
+    }
+  }
+});
+
+test("primitive calls preserve the return type through a record field", () => {
+  const code = `fn f(text: str) {
+    for line in text.lines() {
+      let l = line.trim()
+      let kv = l.split_once(",")?
+      kv.after.tr^im()
+    }
+  }`;
+  const doc = query(code, withStd);
+  assert(labels(doc).includes("trim"));
+  assert(hover(doc));
+  assert(labels(query(code.replace("tr^im()", "^"), withStd)).includes("trim"));
+  assert(
+    labels(query("fn f() { std.sys.^write_text(path, text) }", withStd)).includes("write_text"),
+  );
+});
