@@ -99,7 +99,7 @@ export class Server implements Handler {
 
   private setRoots(session: Session) {
     const { workspace, roots, reports } = session;
-    workspace.setRoots(roots);
+    for (const rejected of workspace.setRoots(roots)) reports.close(rejected);
     void session.compiler?.dispose();
     delete session.compiler;
     reports.update(workspace, new Map());

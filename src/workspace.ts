@@ -113,7 +113,8 @@ export class Workspace {
     return !this.aliases.size && !Array.from(this.openFiles.values()).some((doc) => doc.invalid);
   }
 
-  setRoots(uris: Iterable<string>) {
+  /** Recompute canonical ownership; return overlays rejected by the new roots. */
+  setRoots(uris: Iterable<string>): string[] {
     this.paths = Array.from(
       new Set(
         Array.from(uris, localPath)
@@ -123,15 +124,25 @@ export class Workspace {
     ).sort((a, b) => b.length - a.length);
     this.owners.clear();
     this.keys.clear();
-    for (const uri of this.openFiles.keys()) {
-      const path = this.key(uri);
-      if (path) {
-        if (this.owners.has(path)) this.aliases.add(uri);
-        this.owners.set(path, uri);
-        this.keys.set(uri, path);
+    const rejected: string[] = [];
+    for (const doc of this.openFiles.values()) {
+      const path = this.key(doc.uri);
+      if (!path) continue;
+      if (this.owners.has(path)) {
+        // Two formerly detached buffers can become aliases when a root is
+        // added. Preserve the first accepted overlay exactly as didOpen does.
+        this.removeOverlay(doc);
+        this.aliases.add(doc.uri);
+        rejected.push(doc.uri);
+        this.options.log("Ignored a duplicate file URI after workspace folders changed");
+        continue;
       }
+      this.owners.set(path, doc.uri);
+      this.keys.set(doc.uri, path);
+      this.removeDisk(path);
     }
     this.refresh();
+    return rejected;
   }
 
   private key(uri: string): string | undefined {
@@ -168,7 +179,7 @@ export class Workspace {
 
   open(uri: string, version: number, text: string): boolean {
     const path = this.key(uri);
-    if (this.openFiles.has(uri)) return false;
+    if (this.openFiles.has(uri) || this.aliases.has(uri)) return false;
     if (path && this.owners.has(path)) {
       this.aliases.add(uri);
       this.epoch++;
@@ -347,6 +358,14 @@ export class Workspace {
     });
   }
 
+  private removeOverlay(doc: Document): void {
+    doc.controller.abort();
+    this.openFiles.delete(doc.uri);
+    this.forget(doc.uri);
+    this.openUnits -= doc.source.text.length;
+    this.index.remove(doc.uri);
+  }
+
   close(uri: string, mode: "refresh" | "pause" = "refresh"): boolean {
     if (this.aliases.delete(uri) && !this.openFiles.has(uri)) {
       this.epoch++;
@@ -356,11 +375,7 @@ export class Workspace {
     const doc = this.openFiles.get(uri);
     if (!doc) return false;
     this.epoch++;
-    doc.controller.abort();
-    this.openFiles.delete(uri);
-    this.forget(uri);
-    this.openUnits -= doc.source.text.length;
-    this.index.remove(uri);
+    this.removeOverlay(doc);
     const path = this.key(uri);
     this.keys.delete(uri);
     if (path) this.owners.delete(path);

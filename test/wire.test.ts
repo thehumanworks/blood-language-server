@@ -1,11 +1,23 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setImmediate, setTimeout } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import type { InitializeResult, TextEdit } from "vscode-languageserver-protocol";
+import type {
+  InitializeResult,
+  PublishDiagnosticsParams,
+  TextEdit,
+} from "vscode-languageserver-protocol";
 import { frame, Peer } from "./peer.js";
 
 function start(t: TestContext, ...args: string[]): Peer {
@@ -163,5 +175,50 @@ test("formatting, cancellation, ID reuse and close during an outstanding edit", 
     },
   ]);
   assert(!existsSync(file));
+  await peer.close();
+});
+
+test("folder changes clear the rejected alias report and retain the first overlay", async (t) => {
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), "blood folders ")));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const root = join(parent, "project");
+  mkdirSync(root);
+  symlinkSync(root, join(parent, "alias"));
+  const canonical = pathToFileURL(join(root, "main.blood")).href;
+  const alias = pathToFileURL(join(parent, "alias", "main.blood")).href;
+  writeFileSync(join(root, "package.blood"), 'Package { name: "demo" }');
+  writeFileSync(join(root, "main.blood"), "pub fn disk() {}");
+  const peer = start(t);
+  await peer.initialize({ textDocument: { publishDiagnostics: { versionSupport: true } } });
+  peer.notify("textDocument/didOpen", {
+    textDocument: { uri: alias, languageId: "blood", text: "pub fn retained() {}", version: 1 },
+  });
+  peer.notify("textDocument/didOpen", {
+    textDocument: { uri: canonical, languageId: "blood", text: "pub fn broken(", version: 17 },
+  });
+  const diagnostic = "textDocument/publishDiagnostics";
+  await peer.nextNotification<PublishDiagnosticsParams>(
+    diagnostic,
+    (p) => p.uri === canonical && p.diagnostics.length > 0,
+  );
+  peer.notify("workspace/didChangeWorkspaceFolders", {
+    event: { added: [{ uri: pathToFileURL(root).href, name: "project" }], removed: [] },
+  });
+  await peer.nextNotification<PublishDiagnosticsParams>(
+    diagnostic,
+    (p) => p.uri === canonical && p.diagnostics.length === 0,
+  );
+  assert.equal(
+    await peer.request("textDocument/documentSymbol", { textDocument: { uri: canonical } }),
+    null,
+  );
+  const symbols = await peer.request<{ name: string }[]>("textDocument/documentSymbol", {
+    textDocument: { uri: alias },
+  });
+  assert.deepEqual(
+    symbols.map((s) => s.name),
+    ["retained"],
+  );
+  peer.notify("textDocument/didClose", { textDocument: { uri: canonical } });
   await peer.close();
 });
