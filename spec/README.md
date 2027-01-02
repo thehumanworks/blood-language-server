@@ -38,6 +38,8 @@ Run the standard-library models with `npm run spec` using Python 3.10+ and Node 
 
 The models establish properties in the stated finite domains. Faithful token classification, binding rules, parser fidelity, platform behavior and performance need separate tests. The checks cannot establish that every well-typed Blood program preserves its meaning under a refactoring.
 
+The [first-party package completion contract](package-completion.md) separates read-only, directly declared package APIs from the editable project inventory.
+
 ## Integration acceptance
 
 1. Run every executable model, strict TypeScript checks, lint and formatting checks, deterministic tests, seeded randomized edits, and isolated stdio package tests. Verify Linux and macOS from the lockfile. Exercise child failures, cancellation and cleanup. Keep stdout parseable for every run.

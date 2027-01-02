@@ -33,6 +33,22 @@ export class SemanticIndex {
   private readonly world = new World(this.files);
   private complete = false;
 
+  // Keep at most two editor-assistance views. They share immutable units, follow
+  // ordinary edits incrementally, and never participate in the edit/rename index.
+  private readonly assistViews = new Map<string, SemanticIndex>();
+  scoped(key: string, libraries: () => readonly SemanticFile[]): SemanticIndex {
+    const existing = this.assistViews.get(key);
+    if (existing) return existing;
+    const files = libraries();
+    if (!files.length) return this;
+    const oldest = this.assistViews.keys().next().value;
+    if (this.assistViews.size >= 2 && oldest !== undefined) this.assistViews.delete(oldest);
+    const view = this.fork();
+    view.setComplete(false);
+    for (const file of files) view.update(file);
+    this.assistViews.set(key, view);
+    return view;
+  }
   /** Share immutable analysis records and build an independent set of lookups. */
   fork(): SemanticIndex {
     const copy = new SemanticIndex();
@@ -45,15 +61,20 @@ export class SemanticIndex {
   }
 
   update(file: SemanticFile): void {
-    const old = this.files.get(file.uri);
-    const next = collect(file);
-    this.files.set(file.uri, next);
+    this.replace(collect(file));
+  }
+
+  private replace(next: Unit) {
+    const old = this.files.get(next.uri);
+    this.files.set(next.uri, next);
     this.world.replace(old, next);
+    for (const view of this.assistViews.values()) view.replace(next);
   }
 
   remove(uri: string): void {
     const old = this.files.get(uri);
     if (this.files.delete(uri)) this.world.replace(old, undefined);
+    for (const view of this.assistViews.values()) view.remove(uri);
   }
 
   /** Only claim completeness after a full scan of the workspace. */

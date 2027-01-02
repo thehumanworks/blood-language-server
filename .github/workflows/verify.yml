@@ -80,7 +80,9 @@ jobs:
           persist-credentials: false
           repository: anomalyco/blood
           ref: c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
-          sparse-checkout: std
+          sparse-checkout: |
+            std
+            pkg
           path: .stdlib-source
       - name: Compare all bundled exports and paths with the release compiler
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24
@@ -96,6 +98,22 @@ jobs:
             BLOOD_TOOLCHAIN=local BLOOD_OFFLINE=1 "$BLOOD_BIN" --json map --sig --docs --limit 99999 std/ > exports.json
           )
           npm run stdlib -- .stdlib-source --check --map "$RUNNER_TEMP/stdlib-map/exports.json"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        with:
+          version: "0.14.0"
+      - name: Verify pinned first-party declarations and actual Neovim HTTP completions
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --locked scripts/package-pins.py .stdlib-source > "$RUNNER_TEMP/package-pins.json"
+          node scripts/package-apis.mjs .stdlib-source "$RUNNER_TEMP/package-pins.json" "$RUNNER_TEMP/blood-dist/share/skill/pkg.sig" --check
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/nvim.tar.gz" \
+            https://github.com/neovim/neovim/releases/download/v0.11.5/nvim-linux-x86_64.tar.gz
+          echo "b2f91117be5b5ea39edd7297156dc2a4a8df4add6c95a90809a8df19e7ab6f52  $RUNNER_TEMP/nvim.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/nvim.tar.gz" -C "$RUNNER_TEMP"
+          bash scripts/installed-package.sh "$BLOOD_BIN" "$RUNNER_TEMP/nvim-linux-x86_64/bin/nvim"
       - run: npm test
       - run: npm run stress -- 250
       - run: npm run smoke
