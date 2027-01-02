@@ -469,7 +469,7 @@ test("a mismatched compiler cannot serve native MCP diagnostics; local tools rem
   const { root, write } = project(t);
   write("mode", "unsupported");
   const probe = join(root, "unsupported.mjs");
-  writeFileSync(probe, `#!/usr/bin/env node\n${readFileSync("test/fixtures/compiler.mjs")}`, {
+  writeFileSync(probe, `#!${process.execPath}\n${readFileSync("test/fixtures/compiler.mjs")}`, {
     mode: 0o700,
   });
   const { call } = await session(t, root, ["--blood", probe]);

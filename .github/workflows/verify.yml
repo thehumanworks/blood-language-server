@@ -4,11 +4,6 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-    inputs:
-      corpus:
-        description: Check the pinned upstream Blood corpus
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -104,7 +99,7 @@ jobs:
       - run: npm test
       - run: npm run stress -- 250
       - run: npm run smoke
-      - if: matrix.node == 24 && github.event_name == 'workflow_dispatch' && inputs.corpus
+      - if: matrix.node == 24 && (github.event_name != 'push' || github.ref == 'refs/heads/main')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -112,7 +107,7 @@ jobs:
           ref: c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
           sparse-checkout: skills/blood/examples
           path: .starters
-      - if: matrix.node == 24 && github.event_name == 'workflow_dispatch' && inputs.corpus
+      - if: matrix.node == 24 && (github.event_name != 'push' || github.ref == 'refs/heads/main')
         name: Run native Blood tests before and after server renames
         run: node scripts/starters.mjs .starters
       - name: Build source-independent npm package
@@ -141,7 +136,7 @@ jobs:
 
   corpus:
     name: Upstream Blood 0.0.30
-    if: github.event_name == 'workflow_dispatch' && inputs.corpus
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
