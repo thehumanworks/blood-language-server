@@ -5,6 +5,8 @@ import type {
   TextDocumentContentChangeEvent,
 } from "vscode-languageserver-protocol";
 
+import { record } from "./rpc.js";
+
 export type Encoding = "utf-16" | "utf-8" | "utf-32";
 export interface Span {
   start: number;
@@ -144,7 +146,7 @@ export class Text {
   /** Apply one notification transactionally. Discard the prefix before the last full edit. */
   apply(changes: readonly TextDocumentContentChangeEvent[], maxWork = Infinity): Text {
     let result: Text = this;
-    const lastFull = changes.findLastIndex((change) => !("range" in change));
+    const lastFull = lastReplacement(changes);
     for (let i = Math.max(0, lastFull); i < changes.length; i++) {
       const change = changes[i];
       if (!change || typeof change.text !== "string")
@@ -178,6 +180,13 @@ export class Text {
     }
     return result;
   }
+}
+
+/** A valid later full snapshot supersedes even malformed discarded changes. */
+export function lastReplacement(changes: readonly unknown[]): number {
+  return changes.findLastIndex(
+    (change) => record(change) && typeof change.text === "string" && !("range" in change),
+  );
 }
 
 export function isPosition(value: unknown): value is Position {

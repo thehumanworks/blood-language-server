@@ -127,3 +127,14 @@ test("a large descending rename uses one rebuild while adjacent CRLF edits stay 
   assert.equal(new Text("\r").apply(changes).text, "\r\nok");
   assert.throws(() => new Text("\r").apply(changes, 5), RangeError);
 });
+
+test("the final valid full replacement supersedes malformed earlier payloads", () => {
+  const source = new Text("a😀b");
+  const discarded = [null, "not a change", { text: 5 }, { range: null, text: "?" }];
+  // This is JSON from an editor, not a well-typed library caller.
+  const changes = [...discarded, { text: "recovered" }] as Parameters<Text["apply"]>[0];
+  assert.equal(source.apply(changes).text, "recovered");
+  assert.throws(() =>
+    source.apply([{ text: "bad" }, null] as unknown as Parameters<Text["apply"]>[0]),
+  );
+});

@@ -1,6 +1,6 @@
 # Decision record for agent feedback
 
-The target is a short edit, diagnose, lint and format cycle in an agent harness.
+The target is a short inspect, edit, diagnose, lint and format cycle in an agent harness.
 Keep editor LSP framing and the ordinary command-line tools working independently.
 No separate daemon, model, network listener, agent login or sibling checkout is
 required.
@@ -21,7 +21,7 @@ Linux probe after a 127 ms first analysis. This measures analysis, excluding MCP
 Native lint took 159–751 ms per invocation on saved files and also found the
 unused binding and type mismatch. Both returned process status 1, with different
 JSON shapes. An advice-only lint can exit 0. Testing just the exit code loses
-information. These observations motivate two distinct calls.
+information. These observations motivate distinct local and saved-project calls. The optional native overlay diagnostic tool reuses the editor's compiler protocol rather than writing temporary source into the checkout. A pinned .28 test demonstrated the need: a syntactically valid `twice(true)` call had no local error, but the native check returned `type_mismatch`. An invalid source excluded by `src` produced no native diagnostic; a fault in a closed dependency produced an unmatched report. Thus the tool returns `no_diagnostics` or `incomplete`, not a promise of correctness.
 
 A single stdio MCP entry point in the language server can reuse its project
 analysis, expose the compiler's separate lint operation and call an explicitly
@@ -39,6 +39,13 @@ writes directly.
 - One call describes one source snapshot. A text override is local to the call.
   Reading a different file or returning to disk must never see a previous
   override. A workspace with incomplete indexing must not appear fully checked.
+- A positioned inspection reuses reference identity from the same semantic
+  index as the editor. Unlike searching strings, this distinguishes a local
+  binding from a same-spelled global. Verify the visible inventory after
+  collecting the result, even if syntax is partial. Return unavailable rather
+  than a stale declaration if the index cannot be verified. Bundled standard
+  library signatures do not imply local source locations, and identified
+  references never constitute compiler-verified coverage.
 - Diagnostics use LSP UTF-16 coordinates. Native lint preserves Blood's reported
   coordinates. Compiler rejections, warnings, advice and operational failures
   have distinct outcomes. Lint operates on saved projects and runs without

@@ -9,7 +9,9 @@ import { version } from "../server.js";
 import { Analysis, diagnosticsOutput } from "./analysis.js";
 import { confirm, projectRoot, snapshot } from "./files.js";
 import { apply, applyOutput, expectedFormat, formatOutput, preview } from "./format.js";
+import { inspectOutput, position } from "./inspect.js";
 import { lint, lintOutput } from "./lint.js";
+import { nativeDiagnostics, nativeDiagnosticsOutput } from "./native-diagnostics.js";
 
 export interface McpOptions {
   /** Select one local project at launch. Tool calls cannot change it. */
@@ -100,11 +102,11 @@ class Session {
   server() {
     const { root, blood, bloodier, allowWrite } = this.options;
     const guidance = [
-      "Use project-relative paths. After editing, call blood_diagnostics for local syntax and name checks. Include text for an unsaved buffer. Check scope, caveat and truncated.",
+      "Use project-relative paths; include text for unsaved input. blood_diagnostics checks local syntax/names. blood_inspect finds a declaration and identified uses. Check coverage, caveat and truncated.",
     ];
     if (blood)
       guidance.push(
-        "After saving, run blood_lint for compiler findings. A rejection means checking stopped.",
+        "blood_native_diagnostics checks a buffer with the compiler. No diagnostics is not proof of a checked project. blood_lint checks saved code.",
       );
     if (bloodier) guidance.push("Preview formatting with blood_format. It leaves files unchanged.");
     if (allowWrite)
@@ -137,7 +139,54 @@ class Session {
           return result;
         }),
     );
-    if (blood)
+    server.registerTool(
+      "blood_inspect",
+      {
+        description:
+          "Find the locally resolved Blood symbol at a zero-based UTF-16 position. Returns its signature, documentation and project-relative definition; optionally includes identified uses. This is partial static navigation, not compiler type checking.",
+        inputSchema: document.extend({
+          position,
+          includeReferences: z
+            .boolean()
+            .optional()
+            .describe("Include up to 100 identified use locations, excluding the declaration."),
+        }),
+        outputSchema: inspectOutput,
+        annotations: readOnly,
+      },
+      (args, ctx) =>
+        this.run(ctx.mcpReq.signal, async (signal) => {
+          const file = await snapshot(root, args.path, args.text);
+          this.analysis ??= new Analysis(root);
+          const result = await this.analysis.inspect(
+            file.path,
+            file.text,
+            args.position,
+            args.includeReferences ?? false,
+            signal,
+          );
+          await confirm(root, file);
+          return result;
+        }),
+    );
+    if (blood) {
+      server.registerTool(
+        "blood_native_diagnostics",
+        {
+          description:
+            "Run Blood 0.0.28 compiler feedback on one saved or unsaved buffer without writing it. Finds native type, ownership, syntax and dependency diagnostics. No reported diagnostics is not proof of project correctness; use blood_lint after saving.",
+          inputSchema: document,
+          outputSchema: nativeDiagnosticsOutput,
+          annotations: readOnly,
+        },
+        (args, ctx) =>
+          this.run(ctx.mcpReq.signal, async (signal) => {
+            const file = await snapshot(root, args.path, args.text);
+            const result = await nativeDiagnostics(root, file, blood, signal);
+            await confirm(root, file);
+            return result;
+          }),
+      );
       server.registerTool(
         "blood_lint",
         {
@@ -155,6 +204,7 @@ class Session {
             return result;
           }),
       );
+    }
     if (bloodier) {
       server.registerTool(
         "blood_format",

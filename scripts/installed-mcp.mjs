@@ -42,8 +42,8 @@ export async function checkMcp(command, cwd, env, version, mode = "server") {
     assert.equal(init.serverInfo.version, version);
     send({ method: "notifications/initialized" });
     const { tools } = await call(2, "tools/list", {});
-    const expected = ["blood_diagnostics"];
-    if (mode !== "server") expected.push("blood_lint");
+    const expected = ["blood_diagnostics", "blood_inspect"];
+    if (mode !== "server") expected.push("blood_native_diagnostics", "blood_lint");
     if (launcher) expected.push("blood_format", "blood_apply_format");
     assert.deepEqual(
       tools.map((tool) => tool.name),
@@ -57,7 +57,26 @@ export async function checkMcp(command, cwd, env, version, mode = "server") {
     assert.equal(result.structuredContent.status, "issues");
     assert(result.structuredContent.diagnostics.some((issue) => issue.code.startsWith("syntax.")));
     assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+    const inspect = await call(7, "tools/call", {
+      name: "blood_inspect",
+      arguments: {
+        path: "probe.blood",
+        text: "pub fn probe() {}",
+        position: { line: 0, character: 7 },
+      },
+    });
+    assert(!inspect.isError, JSON.stringify(inspect.content));
+    assert.equal(inspect.structuredContent.status, "resolved");
+    assert.equal(inspect.structuredContent.symbol.name, "probe");
+    assert.equal(inspect.structuredContent.symbol.definition.path, "probe.blood");
     if (mode !== "server") {
+      const native = await call(8, "tools/call", {
+        name: "blood_native_diagnostics",
+        arguments: { path: "draft.blood", text: "pub fn draft() -> i64 { true }" },
+      });
+      assert(!native.isError, JSON.stringify(native.content));
+      assert.equal(native.structuredContent.status, "issues");
+      assert(native.structuredContent.diagnostics.some((issue) => issue.code === "type_mismatch"));
       const lint = await call(4, "tools/call", {
         name: "blood_lint",
         arguments: { path: "lib.blood" },

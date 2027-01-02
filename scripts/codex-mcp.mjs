@@ -30,8 +30,27 @@ async function verify(root, call) {
   assert.deepEqual(saved.diagnostics, []);
   assert.equal(readFileSync(file, "utf8"), source);
   console.log("Codex MCP diagnostics passed for unsaved and saved text");
+  const inspected = await call("blood_inspect", {
+    path,
+    position: { line: 1, character: source.split("\n")[1].lastIndexOf("x") },
+    includeReferences: true,
+  });
+  assert.equal(inspected.status, "resolved");
+  assert.equal(inspected.symbol.kind, "parameter");
+  assert.equal(inspected.symbol.name, "x");
+  assert.equal(inspected.symbol.definition.path, path);
+  assert.equal(inspected.references.length, 1);
+  console.log("Codex MCP inspection resolved a parameter and its use");
 
   if (blood) {
+    const native = await call("blood_native_diagnostics", {
+      path,
+      text: source.replace(" x }", " 1 }"),
+    });
+    assert.equal(native.status, "issues");
+    assert(native.diagnostics.some(({ code }) => code === "type_mismatch"));
+    assert.equal(readFileSync(file, "utf8"), source);
+    console.log("Codex MCP compiler diagnostics caught an unsaved type mismatch");
     const lint = await call("blood_lint", { path });
     assert.equal(lint.status, "findings");
     assert(lint.findings.some(({ rule }) => rule === "unused_local"));

@@ -1,6 +1,6 @@
 import { lstat, realpath } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { isSource, readSource, safeInput, within } from "../inventory.js";
+import { dirname, join, relative, resolve } from "node:path";
+import { isSource, readSource, safeInput, scan, within } from "../inventory.js";
 
 const maxBytes = 512 * 1024;
 const ambiguous = /[\\:\p{Cc}\uFFFD]/u;
@@ -22,18 +22,28 @@ export interface Snapshot {
   saved: boolean;
 }
 
+function visibleSource(path: string): boolean {
+  return (
+    path.length <= 4096 &&
+    path.isWellFormed() &&
+    !ambiguous.test(path) &&
+    isSource(path) &&
+    !path.split("/").some((part) => !part || part.startsWith("."))
+  );
+}
+
+/** Only return locations that the same MCP path contract can address. */
+export function projectSourcePath(root: string, absolute: string): string | undefined {
+  const path = relative(root, absolute);
+  return within(root, absolute) && visibleSource(path) ? path : undefined;
+}
+
 /** Only the launcher chooses the root. Treat tool arguments as relative names,
  * never URLs, command-line options, or patterns. Allow an explicit ./ prefix.
  */
 export async function snapshot(root: string, file: string, text?: string): Promise<Snapshot> {
   const path = file.replace(/^\.\//, "");
-  if (
-    !path.isWellFormed() ||
-    ambiguous.test(path) ||
-    !isSource(path) ||
-    path.split("/").some((part) => !part || part.startsWith("."))
-  )
-    throw Error("Expected a visible project-relative .blood or .🩸 file");
+  if (!visibleSource(path)) throw Error("Expected a visible project-relative .blood or .🩸 file");
   const absolute = join(root, path);
   if (!within(root, absolute) || !safeInput(absolute)) {
     throw Error("Expected a regular, unaliased Blood file under --root with an existing parent");
@@ -48,7 +58,8 @@ export async function snapshot(root: string, file: string, text?: string): Promi
 }
 
 export async function confirm(root: string, input: Snapshot): Promise<void> {
-  if (input.saved && (await snapshot(root, input.path)).text !== input.text) {
+  const current = await snapshot(root, input.path, input.saved ? undefined : input.text);
+  if (input.saved && current.text !== input.text) {
     throw Error("File changed while the tool was running. Retry with the current source.");
   }
 }
@@ -76,4 +87,19 @@ export async function settings(root: string, input: Snapshot): Promise<string[]>
     if (dir === root || (await stat(join(dir, ".git")))) break;
   }
   return ["--no-config"];
+}
+
+/** Snapshot visible project inputs for read-only native tool queries. */
+export async function projectInputs(root: string, signal: AbortSignal, extras: readonly string[]) {
+  const state = await scan([root], signal);
+  for (const file of extras) {
+    const path = join(root, file);
+    if (!safeInput(path)) throw Error(`Expected a regular, unaliased ${file}`);
+    try {
+      state.files.set(path, await readSource(path, maxBytes));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  return state;
 }

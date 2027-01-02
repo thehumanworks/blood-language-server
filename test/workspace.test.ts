@@ -212,3 +212,58 @@ test("project rename refuses a nested package with potential sibling callers", a
   await wait();
   assert(!workspace.index.rename(uri("main.blood"), declaration.indexOf("original"), "revised").ok);
 });
+
+test("a root change cannot make two accepted overlays owners of the same canonical path", async (t) => {
+  const { workspace, parent, uri, write, wait, signal } = project(t);
+  symlinkSync(join(parent, "physical"), join(parent, "alias"));
+  const alias = pathToFileURL(join(parent, "alias", "Blood #1", "main.blood")).href;
+  const canonical = uri("main.blood");
+  write("package.blood", manifest);
+  write("main.blood", declaration);
+  // Without a root the spellings are separate detached buffers.
+  assert(workspace.open(alias, 1, declaration));
+  assert(workspace.open(canonical, 9, declaration.replace("original", "other")));
+  await wait();
+  // Selecting the real root folds the spellings together. Keep the first
+  // accepted owner and require the rejected URI to close/reopen.
+  workspace.setRoots([uri()]);
+  await wait();
+  assert.equal(workspace.document(alias)?.source.text, declaration);
+  assert.equal(workspace.document(canonical), undefined);
+  assert.equal(workspace.source(canonical), undefined);
+  assert(!workspace.allValid);
+  assert(!(await workspace.verifyInventory(signal)));
+  assert(!workspace.change(canonical, 10, [{ text: declaration }]));
+  assert(workspace.close(canonical));
+  assert(workspace.allValid);
+  assert(await workspace.verifyInventory(signal));
+  assert.equal(workspace.open(canonical, 11, declaration), false);
+  assert(workspace.close(alias));
+  await wait();
+  assert.equal(workspace.open(canonical, 12, declaration), false);
+  assert(workspace.close(canonical));
+  assert(workspace.open(canonical, 1, declaration));
+  await wait();
+  assert(await workspace.verifyInventory(signal));
+});
+
+test("a detached overlay becoming canonical replaces its previously indexed disk identity", async (t) => {
+  const { workspace, parent, uri, write, wait } = project(t);
+  symlinkSync(join(parent, "physical"), join(parent, "alias"));
+  const alias = pathToFileURL(join(parent, "alias", "Blood #1", "main.blood")).href;
+  const canonical = uri("main.blood");
+  write("package.blood", manifest);
+  write("main.blood", declaration);
+  // The outer root does not canonicalize the alias spelling to its nested child.
+  workspace.setRoots([pathToFileURL(parent).href]);
+  await wait();
+  assert(workspace.open(alias, 1, declaration.replace("original", "draft")));
+  await wait();
+  workspace.setRoots([uri()]);
+  await wait();
+  assert.equal(workspace.source(canonical), undefined);
+  assert(
+    workspace.index.symbols().some((symbol) => symbol.uri === alias && symbol.name === "draft"),
+  );
+  assert(!workspace.index.symbols().some((symbol) => symbol.uri === canonical));
+});

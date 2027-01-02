@@ -24,23 +24,27 @@ export class Peer {
   #remaining = 0;
   #stopped = false;
   #closing?: Promise<void>;
+  readonly #group = process.platform !== "win32";
 
   constructor(
     executable: string,
     cwd: string,
     private readonly timeoutMs: number,
     private readonly onFailure: (error: Error) => void,
+    isolatedStore = false,
   ) {
     // A timed-out compiler cannot clean its own scratch store.
     const scratch = mkdtempSync(join(tmpdir(), "blood-lsp-"));
     try {
       this.#child = spawn(executable, ["lsp", "--stdio"], {
         cwd,
+        detached: this.#group,
         stdio: ["pipe", "pipe", "ignore"],
         shell: false,
         env: {
           ...process.env,
           TMPDIR: scratch,
+          ...(isolatedStore && { BLOOD_DB: join(scratch, "db") }),
           BLOOD_TOOLCHAIN: "local",
           BLOOD_TOOLCHAIN_AUTO: "0",
           BLOOD_OFFLINE: "1",
@@ -107,9 +111,23 @@ export class Peer {
     this.#pending.clear();
     this.#child.stdin.destroy();
     this.#child.stdout.destroy();
+    this.#kill();
+    if (!this.#closing) this.onFailure(error);
+  }
+
+  #kill(): void {
+    // A launcher wrapper may have exited while a worker still owns its pipes.
+    // Restrict termination to the private process group created by this Peer.
+    if (this.#group && this.#child.pid) {
+      try {
+        process.kill(-this.#child.pid, "SIGKILL");
+        return;
+      } catch {
+        // The last process can exit before the signal.
+      }
+    }
     if (this.#child.exitCode === null && this.#child.signalCode === null)
       this.#child.kill("SIGKILL");
-    if (!this.#closing) this.onFailure(error);
   }
 
   get busy() {

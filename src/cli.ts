@@ -13,7 +13,7 @@ Usage: blood-language-server [--stdio] [--blood PATH] [--bloodier PATH]
   --mcp             Serve local MCP tools over standard I/O instead of LSP
   --root DIR        Select one trusted project directory for MCP
   --allow-write     Expose guarded MCP writes (requires Bloodier 0.2.0+)
-  --blood PATH      Enable native LSP diagnostics or saved-project MCP lint
+  --blood PATH      Enable native LSP diagnostics and MCP compiler feedback/lint
   --bloodier PATH   Enable Bloodier document formatting in trusted projects
   --version         Print the version
   --help            Print this help

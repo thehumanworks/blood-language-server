@@ -3,7 +3,7 @@
   inputs = {
     server.url = "path:..";
     bloodier = {
-      url = "github:thehumanworks/bloodier/d454a550e4404e42b5780ff7205046895934a166";
+      url = "github:thehumanworks/bloodier/ff84915feaa32f4a41309fe76af6c712017e377e";
       inputs.nixpkgs.follows = "server/nixpkgs";
       inputs.home-manager.follows = "server/home-manager";
     };
