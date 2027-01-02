@@ -76,11 +76,16 @@ test("inferred fixed arrays and unknown element types stay distinct", () => {
     "let rows = [r, r]; rows.^",
     "let rows = [r; 2]; rows.^",
   ]) {
-    const choices = names(source);
+    const choices = completion(editing(source)).items;
+    assert(!choices.some((i) => i.label === "push" || i.label === "add"), source);
     assert(
-      !choices.includes("push") && !choices.includes("count") && choices.includes("len"),
+      choices.some((i) => i.label === "len"),
       source,
     );
+    // 0.0.30 has std.slice.count(predicate); this is not the element's count field.
+    const counts = choices.filter((i) => i.label === "count");
+    assert.equal(counts.length, 1, source);
+    assert.match(counts[0]?.detail ?? "", /^pub fn std\.slice\.count</);
   }
   assert(names("let xs = Vec.new<Row>(); xs.^").includes("push"));
   const shadowed = names('if o is .Some(x) { let x = "str"; x.^');

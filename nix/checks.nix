@@ -60,7 +60,9 @@ let
       } == [ probe ];
     pkgs.runCommand "${name}-${target}-module" { } ''
       test "$(${wrapped} --version)" = '${server.version}'
-      ${wrapped} --help | grep -q -- --stdio
+      # Do not close Node's output pipe early on a successful grep match.
+      ${wrapped} --help >help
+      grep -q -- --stdio help
       status=0
       ${wrapped} --stdio --bloodier relative >stdout 2>stderr || status=$?
       test "$status" = 2

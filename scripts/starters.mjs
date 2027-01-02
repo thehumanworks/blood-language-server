@@ -1,4 +1,4 @@
-// Exercise actual workspace edits on the three Blood 0.0.28 starter programs.
+// Exercise actual workspace edits on the three Blood 0.0.30 starter programs.
 // Only run the compiler on temporary copies of verified source files.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -15,7 +15,7 @@ const starters = {
   "top3.blood": "cfcd2659931183210cd7108551dbb5fd0401a58e0033c95fbbc96af285cf95cf",
 };
 const upstream = process.argv[2];
-assert(upstream, "Pass the root of a Blood 0.0.28 checkout");
+assert(upstream, "Pass the root of a Blood 0.0.30 checkout");
 const {
   BLOOD_BIN: compiler,
   BLOODIER_EXECUTABLE: formatter,
@@ -98,7 +98,7 @@ try {
     timeout: 120_000,
     env: { ...process.env, BLOOD_TOOLCHAIN: "local", BLOOD_NO_VERDICT_CACHE: "1" },
   };
-  assert.match(execFileSync(compiler, ["--version"], options), /^blood 0\.0\.28 /);
+  assert.match(execFileSync(compiler, ["--version"], options), /^blood 0\.0\.30 /);
   const docs = new Map();
   for (const [file, hash] of Object.entries(starters)) {
     const bytes = readFileSync(join(upstream, "skills/blood/examples", file));

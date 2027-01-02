@@ -4,11 +4,6 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-    inputs:
-      corpus:
-        description: Check the pinned upstream Blood corpus
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -38,37 +33,37 @@ jobs:
       - run: npm run check
       - run: npm run spec
       - run: npm run grammar -- --verify
-      - name: Install pinned native Blood 0.0.28
+      - name: Install pinned native Blood 0.0.30
         if: matrix.node == 24
         shell: bash
         run: |
           case "$RUNNER_OS-$RUNNER_ARCH" in
             Linux-X64)
               asset=linux-x86_64
-              digest=6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
+              digest=634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab
               ;;
             macOS-ARM64)
               asset=macos-arm64
-              digest=67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1
+              digest=302e8fa1c7cdf15822870f8c4577eb7fd1f4796f06beedba6f545f2ac55007ed
               ;;
             *) echo "Unsupported platform $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
           esac
           archive="$RUNNER_TEMP/blood.tar.gz"
           curl --fail --location --retry 3 -o "$archive" \
-            "https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-$asset.tar.gz"
+            "https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-$asset.tar.gz"
           echo "$digest  $archive" | shasum -a 256 --check
           mkdir "$RUNNER_TEMP/blood-dist"
           tar xzf "$archive" -C "$RUNNER_TEMP/blood-dist"
           echo "BLOOD_BIN=$RUNNER_TEMP/blood-dist/blood" >> "$GITHUB_ENV"
       # Node 22 runs in isolation. Node 24 also exercises the public format
       # contract against an independently built, installed Bloodier tarball.
-      - name: Fetch Bloodier 0.2.0 for interoperability tests
+      - name: Fetch Bloodier 0.3.0 for interoperability tests
         if: matrix.node == 24
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: thehumanworks/bloodier
-          ref: d454a550e4404e42b5780ff7205046895934a166
+          ref: 5779a62e56f9da7604c68bb9e5bafb9f0390e7a3
           path: .formatter
       - name: Install the pinned formatter offline from its package
         if: matrix.node == 24
@@ -76,20 +71,43 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm pack
-          npm install --offline --global --ignore-scripts --prefix "$RUNNER_TEMP/formatter" ./bloodier-0.2.0.tgz
+          npm install --offline --global --ignore-scripts --prefix "$RUNNER_TEMP/formatter" ./bloodier-0.3.0.tgz
           echo "BLOODIER_EXECUTABLE=$RUNNER_TEMP/formatter/bin/bloodier" >> "$GITHUB_ENV"
-      - run: npm test
-      - run: npm run stress -- 250
-      - run: npm run smoke
-      - if: matrix.node == 24 && github.event_name == 'workflow_dispatch' && inputs.corpus
+      - name: Fetch the pinned standard library for a native inventory check
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: anomalyco/blood
-          ref: c3b7430d145ebedb7248e0b92a86780d14c8c211
+          ref: c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
+          sparse-checkout: std
+          path: .stdlib-source
+      - name: Compare all bundled exports and paths with the release compiler
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build
+          mkdir "$RUNNER_TEMP/stdlib-map"
+          (
+            cd "$RUNNER_TEMP/stdlib-map"
+            echo 'Package { name: "probe" }' > package.blood
+            echo 'namespace probe; fn main() {}' > main.blood
+            BLOOD_TOOLCHAIN=local BLOOD_OFFLINE=1 "$BLOOD_BIN" --json map --sig --docs --limit 99999 std/ > exports.json
+          )
+          npm run stdlib -- .stdlib-source --check --map "$RUNNER_TEMP/stdlib-map/exports.json"
+      - run: npm test
+      - run: npm run stress -- 250
+      - run: npm run smoke
+      - if: matrix.node == 24 && (github.event_name != 'push' || github.ref == 'refs/heads/main')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: anomalyco/blood
+          ref: c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
           sparse-checkout: skills/blood/examples
           path: .starters
-      - if: matrix.node == 24 && github.event_name == 'workflow_dispatch' && inputs.corpus
+      - if: matrix.node == 24 && (github.event_name != 'push' || github.ref == 'refs/heads/main')
         name: Run native Blood tests before and after server renames
         run: node scripts/starters.mjs .starters
       - name: Build source-independent npm package
@@ -117,8 +135,8 @@ jobs:
       - run: uv run --locked --script spec/coordinates.py
 
   corpus:
-    name: Upstream Blood 0.0.28
-    if: github.event_name == 'workflow_dispatch' && inputs.corpus
+    name: Upstream Blood 0.0.30
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -128,7 +146,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: anomalyco/blood
-          ref: c3b7430d145ebedb7248e0b92a86780d14c8c211
+          ref: c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
           path: .upstream
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

@@ -4,6 +4,8 @@ import { isPosition, type Overlay } from "../text.js";
 import type { Peer } from "./peer.js";
 import type { Scope } from "./scope.js";
 
+export const compilerVersion = "0.0.30";
+
 interface Sent {
   version: number;
   text: string;
@@ -92,11 +94,11 @@ export class Session {
       !record(info) ||
       !record(info.serverInfo) ||
       info.serverInfo.name !== "blood" ||
-      info.serverInfo.version !== "0.0.28" ||
+      info.serverInfo.version !== compilerVersion ||
       !record(info.capabilities) ||
       info.capabilities.positionEncoding !== "utf-16"
     ) {
-      throw new Error("expected Blood 0.0.28 with UTF-16 support");
+      throw new Error(`expected Blood ${compilerVersion} with UTF-16 support`);
     }
     this.peer.notify("initialized", {});
   }

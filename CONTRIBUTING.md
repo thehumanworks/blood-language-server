@@ -16,7 +16,7 @@ npm run smoke
 
 ## Optional checks
 
-Use trusted absolute executable paths to Blood 0.0.28 and Bloodier 0.2.0 for compiler and formatter integration. The test harness creates disposable projects. Several tests run the Blood VM, exercise native overlay diagnostics and compare proposed edits to the compiler's rewrite command. No tool path is inferred from a checked-out project.
+Use trusted absolute executable paths to Blood 0.0.30 and Bloodier 0.3.0 for compiler and formatter integration. The test harness creates disposable projects. Several tests run the Blood VM, exercise native overlay diagnostics and compare proposed edits to the compiler's rewrite command. No tool path is inferred from a checked-out project.
 
 ```sh
 BLOOD_BIN="$(command -v blood)" \
@@ -73,8 +73,8 @@ BLOOD_HIGHLIGHT_EXECUTABLE="$(command -v blood-highlight)" \
 npm run starters -- /path/to/blood
 ```
 
-When a parser or resolver change affects the expected coverage, review the changed declarations and edits before updating the counts. The manual full-corpus workflow runs the native starter test on both supported platforms.
+When a parser or resolver change affects the expected coverage, review the changed declarations and edits before updating the counts. Every pull request runs the native starter test on Linux and macOS.
 
 Before changing the pin, compare upstream lexer, grammar, declaration visibility, manifest selection, compiler overlay and protocol behavior. Review changes to the native handshake, offline settings and diagnostic codes. Update the source and license provenance, regenerate the parser and library snapshots, rerun the comparison scripts, and verify packaging on both supported systems. See [compiler maintenance](docs/compiler.md) and [project discovery](docs/project.md).
 
-The GitHub workflow runs the locked build on Linux and macOS. Node 24 jobs verify pinned Blood archive checksums before running integration tests. Trigger the optional corpus job to compare against all tracked upstream sources. The combined [Neovim test](scripts/neovim-interop.lua) also requires independent installations of the highlighter and formatter. Its command is in the [README](README.md#neovim).
+The GitHub workflow runs the locked build on Linux and macOS. Node 24 jobs verify pinned Blood archive checksums before running integration tests. The corpus job checks every tracked upstream source on pull requests and on main. The combined [Neovim test](scripts/neovim-interop.lua) also requires independent installations of the highlighter and formatter. Its command is in the [README](README.md#neovim).

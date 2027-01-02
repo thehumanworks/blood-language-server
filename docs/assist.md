@@ -29,13 +29,13 @@ inside signature labels.
   for newline separators and closure parameters. On a damaged parse the
   reverse scan can recover the active call. A labeled tail such as
   `draw(4, width: 10, height: 20)` occupies **one** options argument, as
-  defined by [Blood's argument parser](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/compiler/syntax/parse/expr.blood).
+  defined by [Blood's argument parser](https://github.com/anomalyco/blood/blob/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/compiler/syntax/parse/expr.blood).
   `xs.push(` hides the receiver and `Vec.push(` shows it.
 
 ## Limits
 
 Completion uses visible declarations and partial type information. The
-[compiler's method lookup](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/compiler/check/call/dot.blood)
+[compiler's method lookup](https://github.com/anomalyco/blood/blob/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/compiler/check/call/dot.blood)
 also considers generic constraints, inferred types, trait evidence, ownership
 and access. Complex receiver expressions may yield no suggestions.
 The expression fallback visits up to 256 nodes and follows at most
@@ -50,9 +50,9 @@ metadata only and are excluded from ordinary source navigation.
 
 ## Rebuilding the library
 
-The package includes `data/stdlib.json` generated from Blood 0.0.28 at
-[`c3b7430`](https://github.com/anomalyco/blood/tree/c3b7430d145ebedb7248e0b92a86780d14c8c211/std).
-It includes 6,376 public top-level declarations in 290 files and 25
+The package includes `data/stdlib.json` generated from Blood 0.0.30 at
+[`c28f090`](https://github.com/anomalyco/blood/tree/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/std).
+It includes 6,509 public top-level declarations in 293 files and 25
 `@prelude` names. The generator excludes private declarations, tests, impl
 headers and the internal `std.rt` namespace. It checks an inventory hash
 over sorted paths and source bytes. Use an unmodified checkout with LF

@@ -522,3 +522,18 @@ test("contract predicates end before a function's braced body", () => {
     assert.equal(syntax.declarations[0]?.signature, text.slice(0, body.start).trimEnd());
   }
 });
+
+test("malformed contiguous radix words are not accepted as valid adjacent expressions", () => {
+  for (const literal of ["0b100bad", "0o77bad", "0xffuNO"]) {
+    const source = `fn f() { ${literal} }`;
+    const syntax = parseSyntax(source);
+    assert.equal(syntax.complete, false, literal);
+    assert(
+      syntax.diagnostics.some((d) => source.slice(d.start, d.end) === literal),
+      literal,
+    );
+  }
+  for (const literal of ["0b100u8", "0o77u16", "0xffu32"]) {
+    assert.equal(parseSyntax(`fn f() { ${literal} }`).complete, true, literal);
+  }
+});

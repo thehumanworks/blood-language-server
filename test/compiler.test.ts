@@ -253,10 +253,10 @@ test("canonical native paths preserve editor URIs across parent directory aliase
   }
 });
 
-test("Blood 0.0.28 checks unsaved text, changed dependencies and UTF-16 ranges", {
+test("Blood 0.0.30 checks unsaved text, changed dependencies and UTF-16 ranges", {
   skip: process.env.BLOOD_BIN
     ? false
-    : "set BLOOD_BIN to a trusted absolute Blood 0.0.28 executable",
+    : "set BLOOD_BIN to a trusted absolute Blood 0.0.30 executable",
   timeout: 60_000,
 }, async (t) => {
   const { compiler, canonical, alias, doc, write, messages, checked, why } = fixture(
@@ -305,7 +305,7 @@ test("Blood 0.0.28 checks unsaved text, changed dependencies and UTF-16 ranges",
   await compiler.dispose();
 });
 
-test("Blood 0.0.28 refreshes a workspace member after disk changes", {
+test("Blood 0.0.30 refreshes a workspace member after disk changes", {
   skip: !process.env.BLOOD_BIN,
   timeout: 60_000,
 }, async (t) => {

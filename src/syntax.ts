@@ -297,6 +297,11 @@ function readTree(
           "Start the block string on the next line",
         );
       }
+      // A hidden recovery token may leave an invalid numeric word under a
+      // regular expression node rather than ERROR. Its spelling is still invalid.
+      if (type === "invalid_number" && !parent?.error) {
+        issue(result, node, "syntax.error", "Malformed numeric literal");
+      }
       if (type === "ERROR") {
         node.error = true;
         if (!parent?.error) issue(result, node, "syntax.error", syntaxError(text, node));

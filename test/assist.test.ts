@@ -54,14 +54,15 @@ function active(help: SignatureHelp | null) {
 
 test("bundled declarations match the pinned public inventory and use virtual locations", () => {
   const files = standardLibrary();
-  assert.equal(files.length, 290);
+  assert.equal(files.length, 293);
   assert(files.every((file) => !file.writable && isStandardLibrary(file.uri) && !file.source));
   const top = files.flatMap((file) => file.declarations);
-  assert.equal(top.length, 6376);
+  assert.equal(top.length, 6509);
   assert.equal(top.filter((d) => d.prelude).length, 25);
   assert(
     !top.some((d) => d.private || d.kind === "impl" || d.children.some((child) => child.private)),
   );
+  assert(top.some((d) => d.name === "std.url.QueryParams.parse"));
   const stdio = top.find((d) => d.name === "std.sys.Stdio");
   assert(
     stdio?.children.some((c) => c.name === "write_out" && c.documentation?.includes("<stdout>")),

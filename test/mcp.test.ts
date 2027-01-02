@@ -386,14 +386,16 @@ test("native MCP compiler feedback detects an unsaved type and ownership error w
   write("math.blood", saved);
   const file = "draft.🩸";
   const line = 'pub fn call() -> i64 { let _ = "🩸"; twice(true) }';
-  const source = `namespace sample\r\n${line}\r\n`;
+  // Place CR at byte 63 and LF at byte 64, across the native line index's SIMD boundary.
+  const header = "namespace sample //".padEnd(63, " ");
+  const source = `${header}\r\n${line}\r\n`;
   const { names, call } = await session(t, root, ["--blood", process.env.BLOOD_BIN as string]);
   assert(names.includes("blood_native_diagnostics"));
   const local = await call("blood_diagnostics", { path: file, text: source });
   assert.equal(local.status, "clean");
   const native = await call("blood_native_diagnostics", { path: file, text: source });
   assert.equal(native.status, "issues");
-  assert.equal(native.compiler, "0.0.28");
+  assert.equal(native.compiler, "0.0.30");
   assert.equal(native.encoding, "utf-16");
   assert(Array.isArray(native.diagnostics));
   const mismatch = native.diagnostics.find((d) => d.code === "type_mismatch");
@@ -420,6 +422,19 @@ test("native MCP compiler feedback detects an unsaved type and ownership error w
   assert.equal(moved.status, "issues");
   assert(Array.isArray(moved.diagnostics));
   assert(moved.diagnostics.some((d) => d.code === "use_after_move"));
+  assert(!existsSync(join(root, file)));
+  // New in 0.0.30: a view of a borrowed buffer header cannot escape its local.
+  const prefix = "namespace sample\nfn lend(b: buf<u64>) -> view buf<u64> { b }\n";
+  const body = "fn exposed(bs: Vec<buf<u64>>) -> view buf<u64> { let cur = bs[0]; lend(cur) }";
+  const escaped = await call("blood_native_diagnostics", { path: file, text: prefix + body });
+  assert.equal(escaped.status, "issues");
+  assert(Array.isArray(escaped.diagnostics));
+  assert(escaped.diagnostics.some((d) => d.code === "view_escapes"));
+  const safe = await call("blood_native_diagnostics", {
+    path: file,
+    text: prefix + body.replace("let cur = bs[0]; lend(cur)", "lend(bs[0])"),
+  });
+  assert.equal(safe.status, "no_diagnostics");
   assert(!existsSync(join(root, file)));
   // Blood's open-definition check can report a fault only on a closed
   // dependency. Do not turn the unmatched native diagnostics into success.
@@ -448,13 +463,17 @@ test("native MCP compiler feedback detects an unsaved type and ownership error w
   await call("blood_native_diagnostics", { path: "../outside.blood", text: source }, true);
 });
 
-test("Blood 0.0.30 rejects the native MCP handshake while local tools remain available", {
-  skip: !process.env.BLOOD30_BIN,
+test("a mismatched compiler cannot serve native MCP diagnostics; local tools remain available", {
   timeout: 30_000,
 }, async (t) => {
-  const { root } = project(t);
-  const { call } = await session(t, root, ["--blood", process.env.BLOOD30_BIN as string]);
+  const { root, write } = project(t);
+  write("mode", "unsupported");
+  const probe = join(root, "unsupported.mjs");
+  writeFileSync(probe, `#!${process.execPath}\n${readFileSync("test/fixtures/compiler.mjs")}`, {
+    mode: 0o700,
+  });
+  const { call } = await session(t, root, ["--blood", probe]);
   const native = await call("blood_native_diagnostics", { path: name }, true);
-  assert.match(String(native.error), /expected Blood 0.0.28/);
+  assert.match(String(native.error), /expected Blood 0.0.30/);
   assert.equal((await call("blood_diagnostics", { path: name })).status, "clean");
 });
