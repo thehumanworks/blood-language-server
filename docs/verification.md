@@ -1,6 +1,24 @@
 # Verification record
 
-The compatibility target is Blood 0.0.28 at [revision c3b7430](https://github.com/anomalyco/blood/tree/c3b7430d145ebedb7248e0b92a86780d14c8c211). Verify a build with the commands in [CONTRIBUTING.md](../CONTRIBUTING.md). The evidence below describes tested inputs and hosts. Latencies vary with load.
+The compatibility target is Blood 0.0.30 at [revision c28f090](https://github.com/anomalyco/blood/tree/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309). Verify a build with the commands in [CONTRIBUTING.md](../CONTRIBUTING.md). The evidence below describes tested inputs and hosts. Latencies vary with load.
+
+## Blood 0.0.30 compatibility
+
+The checked-in declaration snapshot has 6,509 public names in 293 files.
+Its source inventory digest, every exported name and its source path match
+the 0.0.30 compiler’s `map --sig --docs` output. This includes new APIs
+such as `std.url.QueryParams` and the `std.slice.count` method, distinct
+from an element field named `count`.
+
+Native MCP regressions check a UTF-16 type mismatch in an unsaved CRLF buffer
+across a 64-byte boundary, a moved value and a new 0.0.30 `view_escapes`
+diagnostic. A fixed version of each input is rechecked without writing source.
+A mismatched compiler must fail, never report a native success.
+The bundled grammar and adapter now also reject malformed numeric words that
+the old local parser treated as clean. This fast check is not a type checker.
+
+Historical timings and examples below are labelled by their original revision;
+they are not performance or compatibility claims for the newer compiler.
 
 ## Models and independent checks
 

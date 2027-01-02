@@ -28,7 +28,7 @@ Opening the workspace starts a bounded background scan. Saves, closes, changed f
 
 ## Parsing, linking and optional tools
 
-The Blood compiler's native [server](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/compiler/lsp/server.blood) supplies useful compiler diagnostics, hover and definitions. Its version 0.0.28 API accepts full overlays and lacks several editing requests. A local [Tree-sitter adapter](syntax.md) and index support incomplete buffers, member completion and reference identity independently of compiler availability.
+The Blood compiler's native [server](https://github.com/anomalyco/blood/blob/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/compiler/lsp/server.blood) supplies useful compiler diagnostics, hover and definitions. Its version 0.0.30 API accepts full overlays and lacks several editing requests. A local [Tree-sitter adapter](syntax.md) and index support incomplete buffers, member completion and reference identity independently of compiler availability.
 
 The main thread applies editor changes in order. A single worker parses the resulting text of each changed document from scratch. Incremental synchronization and per-file index replacement avoid reloading the project for each edit. A background parse yields to an open buffer through the parser progress callback. A timeout can terminate and replace a stuck worker. Each tree crosses the worker boundary as a preorder sequence of four-word records with interned grammar names. The checked [transfer model](../spec/transfer.mjs) covers ordered tree shapes through ten nodes. Tests compare the reconstructed tree and token identities to direct parser results.
 

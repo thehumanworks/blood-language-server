@@ -42,7 +42,7 @@ function fixture(t: TestContext, mode = "normal") {
 test("native diagnostics require the pinned handshake and isolate their compiler store", async (t) => {
   const { root, run, write, trace } = fixture(t, "isolated");
   const result = await run();
-  assert.equal(result.compiler, "0.0.28");
+  assert.equal(result.compiler, "0.0.30");
   assert.equal(result.status, "issues");
   assert.equal(result.diagnostics[0]?.code, "fake");
   assert.equal(result.diagnostics[0]?.source, "blood");
@@ -51,7 +51,7 @@ test("native diagnostics require the pinned handshake and isolate their compiler
   assert(scratch);
   assert(!existsSync(scratch), "session scratch removed before the reply");
   write("mode", "unsupported");
-  await assert.rejects(run(), /expected Blood 0.0.28/);
+  await assert.rejects(run(), /expected Blood 0.0.30/);
   write("mode", "normal");
   const fresh = await run("ok");
   assert.equal(fresh.status, "no_diagnostics");

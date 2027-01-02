@@ -54,7 +54,7 @@ The server works without Blood or Bloodier. To enable an external tool, pass its
 {
   programs.blood-language-server = {
     enable = true;
-    bloodPackage = pkgs.blood;        # Blood 0.0.28 with bin/blood
+    bloodPackage = pkgs.blood;        # Blood 0.0.30 with bin/blood
     bloodierPackage = pkgs.bloodier;  # bin/bloodier
   };
 }
@@ -79,7 +79,7 @@ Alternatively, add `blood-lsp.overlays.default` to `nixpkgs.overlays` to expose 
 
 ## Agent tools
 
-The [MCP guide](mcp.md) covers the tool inputs, review workflow and trust boundary. The server's default package includes local diagnostics and symbol inspection. For native lint or compiler-backed editor/agent diagnostics, the flake also offers `blood-compiler`. It installs the [upstream Blood 0.0.28 binary release](https://github.com/anomalyco/blood/releases/tag/v0.0.28) and standard library for the selected system. Each download is hash-pinned. Linux uses the Nix store dynamic loader. Bloodier stays separately packaged.
+The [MCP guide](mcp.md) covers the tool inputs, review workflow and trust boundary. The server's default package includes local diagnostics and symbol inspection. For native lint or compiler-backed editor/agent diagnostics, the flake also offers `blood-compiler`. It installs the [upstream Blood 0.0.30 binary release](https://github.com/anomalyco/blood/releases/tag/v0.0.30) and standard library for the selected system. Each download is hash-pinned. Linux uses the Nix store dynamic loader. Bloodier stays separately packaged.
 
 ### Try it without switching profiles
 

@@ -147,7 +147,7 @@ test("lint requires the enclosing workspace and regular root manifests and confi
   assert.equal(existsSync(join(root, "trace")), false);
 });
 
-test("Blood 0.0.28 lint distinguishes advice, warnings and failed checking", {
+test("Blood 0.0.30 lint distinguishes advice, warnings and failed checking", {
   skip: !process.env.BLOOD_BIN,
 }, async (t) => {
   const { root, write } = fixture(t);

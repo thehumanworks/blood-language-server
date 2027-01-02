@@ -1,6 +1,6 @@
 # Blood Language Server specification
 
-We target [LSP 3.17](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/) and [Blood 0.0.28](https://github.com/anomalyco/blood/tree/c3b7430d145ebedb7248e0b92a86780d14c8c211). The contract for the byte stream, lifecycle and negotiated features is in [wire.md](wire.md).
+We target [LSP 3.17](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/) and [Blood 0.0.30](https://github.com/anomalyco/blood/tree/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309). The contract for the byte stream, lifecycle and negotiated features is in [wire.md](wire.md).
 
 ## State and transitions
 

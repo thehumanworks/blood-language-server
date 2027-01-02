@@ -53,7 +53,7 @@ async function handle({ id, method, params }) {
     return send({ method: "window/showMessage", params: { message: "fault" } });
   if (task === "initialize") {
     if (params.rootUri !== pathToFileURL(realpathSync(".")).href) process.exit(5);
-    const version = settings === "unsupported" ? "9.9.9" : "0.0.28";
+    const version = settings === "unsupported" ? "9.9.9" : "0.0.30";
     return reply({
       capabilities: { positionEncoding: "utf-16" },
       serverInfo: { name: "blood", version },

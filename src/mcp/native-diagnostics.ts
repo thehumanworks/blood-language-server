@@ -1,7 +1,7 @@
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod/v4";
-import { Session } from "../compiler/check.js";
+import { compilerVersion, Session } from "../compiler/check.js";
 import { Peer } from "../compiler/peer.js";
 import { prepare } from "../compiler/scope.js";
 import { safeInput, sameInventory } from "../inventory.js";
@@ -12,7 +12,7 @@ import { position } from "./inspect.js";
 
 export const nativeDiagnosticsOutput = z.object({
   path: z.string(),
-  compiler: z.literal("0.0.28"),
+  compiler: z.literal(compilerVersion),
   status: z.enum(["issues", "no_diagnostics", "incomplete"]),
   encoding: z.literal("utf-16"),
   diagnostics: z
@@ -83,7 +83,7 @@ export async function nativeDiagnostics(
     if (before.incomplete) caveats.push(`Partial freshness check. ${before.incomplete}.`);
     const result: Result = {
       path: file.path,
-      compiler: "0.0.28",
+      compiler: compilerVersion,
       status: all.length
         ? "issues"
         : report.unattributed || before.incomplete

@@ -56,7 +56,7 @@ in
       description = "The installed server with the configured absolute paths to companion tools.";
     };
     bloodPackage = toolOption ''
-      Blood 0.0.28 package providing bin/blood for native diagnostics.
+      Blood 0.0.30 package providing bin/blood for native diagnostics.
       Only set this for trusted projects.
     '';
     bloodierPackage = toolOption ''

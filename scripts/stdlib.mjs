@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { initializeSyntax, parseSyntax } from "../dist/syntax.js";
 
-const revision = "c3b7430d145ebedb7248e0b92a86780d14c8c211";
-const inventory = "bae2e6e8c5282dce4ad2c9468c39f64b440cafb57f23806745d4b65d5e293daa";
+const revision = "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309";
+const inventory = "b585581ab6a87b124b5c43f8edb71f9a95a4cab4ee9cb00bc9c95418d55a166e";
 const output = new URL("../data/stdlib.json", import.meta.url);
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -83,8 +83,8 @@ if (values.map) {
       `${mismatch.length} names differ from Blood. First 10: ${mismatch.slice(0, 10).join(", ")}`,
     );
 }
-assert.equal(names.size, 6376, "Unexpected export count for Blood 0.0.28");
-const data = `${JSON.stringify({ version: "0.0.28", revision, files })}\n`;
+assert.equal(names.size, 6509, "Unexpected export count for Blood 0.0.30");
+const data = `${JSON.stringify({ version: "0.0.30", revision, files })}\n`;
 if (values.check) {
   if (data !== readFileSync(output, "utf8")) throw new Error("Rebuild data/stdlib.json");
 } else {

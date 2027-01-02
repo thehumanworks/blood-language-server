@@ -36,7 +36,7 @@ function quick<T>(response: Promise<T>, signal?: AbortSignal) {
   });
 }
 
-/** Optional Blood 0.0.28 backend for a single trusted workspace. All positions use UTF-16. */
+/** Optional Blood 0.0.30 backend for a single trusted workspace. All positions use UTF-16. */
 export class Compiler {
   #session: Session | undefined;
   #ready: Scope | undefined;

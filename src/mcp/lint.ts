@@ -45,7 +45,7 @@ export const lintOutput = z.object({
 
 type Result = z.infer<typeof lintOutput>;
 
-// Blood 0.0.28 returns three distinct JSON envelopes. Exit 1 alone does not
+// Blood 0.0.30 returns three distinct JSON envelopes. Exit 1 alone does not
 // distinguish a warning, a rejected program and a tool or store failure.
 const report = z.strictObject({
   schema_version: z.literal(1),

@@ -44,8 +44,8 @@ Treat returned records as immutable and reacquire symbol IDs after updates.
   can name a public item or a private one in its own file. A bare name can
   also reach a private sibling in the same package and namespace. A dotted
   declaration has both a lexical namespace and a binding namespace. See
-  Blood's [declaration keys](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/compiler/syntax/surface.blood#L391-L466)
-  and [lookup order](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/compiler/resolve/names.blood#L148-L176).
+  Blood's [declaration keys](https://github.com/anomalyco/blood/blob/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/compiler/syntax/surface.blood#L391-L466)
+  and [lookup order](https://github.com/anomalyco/blood/blob/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/compiler/resolve/names.blood#L148-L176).
 * A local value takes priority at the head of `T.op()`. Next comes a type
   parameter, then an ordinary qualified definition. A bare case in a pattern
   can refer to the matched enum even when a global shares its name.
@@ -91,7 +91,7 @@ quotes. It guards against collisions with quoted test titles and generated
 implementation markers. It declines owner-only moves with companions,
 unsupported member operations, exported ABI declarations and changes to
 names observed by known derivations such as
-[JSON keys and enum tags](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/std/json.blood#L170-L193).
+[JSON keys and enum tags](https://github.com/anomalyco/blood/blob/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/std/json.blood#L170-L193).
 A refusal can be conservative. Names inside strings, third-party code
 generation, external consumers, dynamic dispatch and arbitrary trait solving
 remain outside this index. Check refactorings with the compiler and tests.
@@ -107,7 +107,7 @@ absolute path to the pinned compiler when running `npm test`. The
 [VM fixture](../test/resolve-blood.test.ts) compares a cross-file edit with
 `blood rewrite` and executes behavior checks before and after several edits.
 When upgrading Blood, review the declaration and lookup rules above,
-[generic operation dispatch](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/compiler/resolve/call.blood#L551-L571),
+[generic operation dispatch](https://github.com/anomalyco/blood/blob/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/compiler/resolve/call.blood#L551-L571),
 pattern roles, generated markers and manifest entry semantics together.
 
 For a small performance check, I indexed the bundled library and 22

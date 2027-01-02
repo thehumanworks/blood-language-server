@@ -16,7 +16,7 @@ npm run smoke
 
 ## Optional checks
 
-Use trusted absolute executable paths to Blood 0.0.28 and Bloodier 0.2.0 for compiler and formatter integration. The test harness creates disposable projects. Several tests run the Blood VM, exercise native overlay diagnostics and compare proposed edits to the compiler's rewrite command. No tool path is inferred from a checked-out project.
+Use trusted absolute executable paths to Blood 0.0.30 and Bloodier 0.3.0 for compiler and formatter integration. The test harness creates disposable projects. Several tests run the Blood VM, exercise native overlay diagnostics and compare proposed edits to the compiler's rewrite command. No tool path is inferred from a checked-out project.
 
 ```sh
 BLOOD_BIN="$(command -v blood)" \

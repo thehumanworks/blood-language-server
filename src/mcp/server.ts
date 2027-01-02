@@ -5,6 +5,7 @@ import type { Readable, Writable } from "node:stream";
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport, serveStdio } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod/v4";
+import { compilerVersion } from "../compiler/check.js";
 import { version } from "../server.js";
 import { Analysis, diagnosticsOutput } from "./analysis.js";
 import { confirm, projectRoot, snapshot } from "./files.js";
@@ -173,8 +174,7 @@ class Session {
       server.registerTool(
         "blood_native_diagnostics",
         {
-          description:
-            "Run Blood 0.0.28 compiler feedback on one saved or unsaved buffer without writing it. Finds native type, ownership, syntax and dependency diagnostics. No reported diagnostics is not proof of project correctness; use blood_lint after saving.",
+          description: `Run Blood ${compilerVersion} compiler feedback on one saved or unsaved buffer without writing it. Finds native type, ownership, syntax and dependency diagnostics. No reported diagnostics is not proof of project correctness; use blood_lint after saving.`,
           inputSchema: document,
           outputSchema: nativeDiagnosticsOutput,
           annotations: readOnly,

@@ -2,7 +2,9 @@
 
 The server embeds a WebAssembly build of the
 [Blood 0.0.28 authoring grammar](https://github.com/anomalyco/blood/tree/c3b7430d145ebedb7248e0b92a86780d14c8c211/editors/tree-sitter).
-The pinned adaptation comes from [Blood Syntax Highlighter](https://github.com/thehumanworks/blood-syntax-highlighter/tree/0f72c44dfeef6b5d1211741e665eefe83b251cdb).
+The original upstream grammar and external scanner are unchanged in [v0.0.30](https://github.com/anomalyco/blood/tree/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/editors/tree-sitter).
+The pinned adaptation comes from [Blood Syntax Highlighter](https://github.com/thehumanworks/blood-syntax-highlighter/tree/fffb7bcb71360cd004424fd151dae9897249518f).
+It rejects malformed numeric words rather than splitting an invalid suffix into an adjacent expression.
 It handles contextual identifiers, line-leading unary minus, interpolated
 block strings, numbered holes, pinned names and migration manifests. It also
 works around a generated lexer issue that excluded `ſ` and `K` from comments.
@@ -42,7 +44,7 @@ each `r#` escape. The selection keeps the escape. Repeated namespace declaration
 change the scope for following items. Parameter labels are exact source slices.
 Tuple variants have positional parameters named `0`, `1` and so on.
 Documentation follows the compiler's
-[attachment rules](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/compiler/syntax/parse/docs.blood).
+[attachment rules](https://github.com/anomalyco/blood/blob/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/compiler/syntax/parse/docs.blood).
 Doc comments start on their own line. Ordinary comments may intervene,
 blank lines break attachment, and doc lines between attributes belong to
 the same declaration. Folds cover matching

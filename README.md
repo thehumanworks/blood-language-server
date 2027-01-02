@@ -1,6 +1,6 @@
 # Blood Language Server
 
-`blood-language-server` provides editor-independent language intelligence for [Blood 0.0.28](https://github.com/anomalyco/blood/tree/c3b7430d145ebedb7248e0b92a86780d14c8c211) over [LSP 3.17](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/). It runs on Linux and macOS with Node.js 22 or newer. The package includes the Blood parser, standard library declarations and runtime dependencies.
+`blood-language-server` provides editor-independent language intelligence for [Blood 0.0.30](https://github.com/anomalyco/blood/tree/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309) over [LSP 3.17](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/). It runs on Linux and macOS with Node.js 22 or newer. The package includes the Blood parser, standard library declarations and runtime dependencies.
 
 ## Install and start
 
@@ -11,7 +11,7 @@ With npm, build the package and install the resulting tarball.
 ```sh
 npm ci --ignore-scripts
 npm pack
-npm install --global --offline --ignore-scripts ./blood-language-server-0.2.0.tgz
+npm install --global --offline --ignore-scripts ./blood-language-server-0.3.0.tgz
 blood-language-server --version
 ```
 
@@ -31,11 +31,11 @@ blood-language-server --stdio \
   --bloodier "$(command -v bloodier)"
 ```
 
-Each flag works independently. The compiler must be Blood 0.0.28. It checks open buffers under the first local root and can read project dependencies, manifests and caches. [Bloodier](https://github.com/thehumanworks/bloodier) receives the current document on stdin. Both tools run with the editor's permissions. Workspace configuration cannot select executables.
+Each flag works independently. The compiler must be Blood 0.0.30. It checks open buffers under the first local root and can read project dependencies, manifests and caches. [Bloodier](https://github.com/thehumanworks/bloodier) receives the current document on stdin. Both tools run with the editor's permissions. Workspace configuration cannot select executables.
 
 ## Coding agents
 
-[Use the MCP server](docs/mcp.md) for language feedback in Codex or another stdio MCP client. Run the following from a trusted Blood project with the server, Blood 0.0.28 and Bloodier 0.2.0 installed. It registers that fixed project in the active Codex configuration. The [Nix setup](docs/nix.md#agent-tools) offers a single `blood-mcp` launcher with both tools pinned, or per-user Home Manager registration.
+[Use the MCP server](docs/mcp.md) for language feedback in Codex or another stdio MCP client. Run the following from a trusted Blood project with the server, Blood 0.0.30 and Bloodier 0.3.0 installed. It registers that fixed project in the active Codex configuration. The [Nix setup](docs/nix.md#agent-tools) offers a single `blood-mcp` launcher with both tools pinned, or per-user Home Manager registration.
 
 ```sh
 codex mcp add blood -- "$(command -v blood-language-server)" --mcp --root "$PWD" \
@@ -43,7 +43,7 @@ codex mcp add blood -- "$(command -v blood-language-server)" --mcp --root "$PWD"
   --bloodier "$(command -v bloodier)"
 ```
 
-`blood_diagnostics` checks a saved file or an unsaved edit. `blood_inspect` finds the symbol, its declaration, signature, documentation and identified references at a source position. `blood_native_diagnostics` checks a saved or unsaved buffer with Blood 0.0.28 (including type and ownership errors). `blood_lint` runs the native compiler on saved code and `blood_format` previews Bloodier output. Omit either optional executable flag and value to disable that integration. No diagnostics from an unsaved buffer is not proof that the saved project passes compiler checking. The write tool, `blood_apply_format`, is available only with `--allow-write` and a configured formatter. It checks that the saved input and proposed output still match the preview.
+`blood_diagnostics` checks a saved file or an unsaved edit. `blood_inspect` finds the symbol, its declaration, signature, documentation and identified references at a source position. `blood_native_diagnostics` checks a saved or unsaved buffer with Blood 0.0.30 (including type and ownership errors). `blood_lint` runs the native compiler on saved code and `blood_format` previews Bloodier output. Omit either optional executable flag and value to disable that integration. No diagnostics from an unsaved buffer is not proof that the saved project passes compiler checking. The write tool, `blood_apply_format`, is available only with `--allow-write` and a configured formatter. It checks that the saved input and proposed output still match the preview.
 
 ## Try it
 
@@ -105,7 +105,7 @@ language-servers = ["blood"]
 
 ## Reuse the library
 
-The same package exports an ESM API and TypeScript declarations. Install the tarball locally in a Node project with `npm install --offline --ignore-scripts ./blood-language-server-0.2.0.tgz`.
+The same package exports an ESM API and TypeScript declarations. Install the tarball locally in a Node project with `npm install --offline --ignore-scripts ./blood-language-server-0.3.0.tgz`.
 
 ```js
 import { initializeSyntax, parseSyntax, SemanticIndex } from "blood-language-server"

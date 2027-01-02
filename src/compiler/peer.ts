@@ -15,7 +15,7 @@ interface Reply {
   collect: ((params: unknown) => void) | undefined;
 }
 
-/** Minimal client for the fixed Blood 0.0.28 protocol. Never relay arbitrary RPC. */
+/** Minimal client for the fixed Blood 0.0.30 protocol. Never relay arbitrary RPC. */
 export class Peer {
   readonly #child;
   readonly #closed: Promise<void>;

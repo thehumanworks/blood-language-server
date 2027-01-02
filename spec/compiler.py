@@ -9,7 +9,7 @@ identical. Revision equality is the only observation of revision numbers.
 Once stale, a pending check stays stale forever. The same holds for a
 reply from a retired child. We track one such delayed reply.
 
-Assumptions from Blood 0.0.28 compiler/lsp/server.blood and
+Assumptions from Blood 0.0.30 compiler/lsp/server.blood and
 compiler/drive/lsp/handlers.blood
 * One check at a time. Each snapshot needs zero to two overlay edits.
 * Each edit may emit diagnostics for both documents. Every nonempty report
