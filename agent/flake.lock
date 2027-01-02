@@ -12,17 +12,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798887446,
-        "narHash": "sha256-JId41vFvQGqV2HVWGa7Drxhbx5JOnmNgrAXwyLfx2ek=",
+        "lastModified": 1798888632,
+        "narHash": "sha256-Ix2OZR4/1AfzufAuoI7YWCRLNCHdI/vb7KQy2/fPvJ8=",
         "owner": "thehumanworks",
         "repo": "bloodier",
-        "rev": "48addefd66d4e7c35dc1b10ee464ceec57cb504b",
+        "rev": "5779a62e56f9da7604c68bb9e5bafb9f0390e7a3",
         "type": "github"
       },
       "original": {
         "owner": "thehumanworks",
         "repo": "bloodier",
-        "rev": "48addefd66d4e7c35dc1b10ee464ceec57cb504b",
+        "rev": "5779a62e56f9da7604c68bb9e5bafb9f0390e7a3",
         "type": "github"
       }
     },

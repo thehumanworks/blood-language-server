@@ -63,7 +63,7 @@ jobs:
         with:
           persist-credentials: false
           repository: thehumanworks/bloodier
-          ref: 48addefd66d4e7c35dc1b10ee464ceec57cb504b
+          ref: 5779a62e56f9da7604c68bb9e5bafb9f0390e7a3
           path: .formatter
       - name: Install the pinned formatter offline from its package
         if: matrix.node == 24
