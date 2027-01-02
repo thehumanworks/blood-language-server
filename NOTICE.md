@@ -1,6 +1,6 @@
 # Third-party notices
 
-Blood compiler and standard library code, signatures and documentation are from [Anomaly's Blood 0.0.30](https://github.com/anomalyco/blood/tree/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309). The MIT notice below covers the upstream material used by this repository, including the generated declaration snapshot in `data/stdlib.json`, the grammar and compiled parser in `vendor/tree-sitter-blood`, and source examples adapted from Blood.
+Blood compiler and standard library code, signatures and documentation are from [Anomaly's Blood 0.0.30](https://github.com/anomalyco/blood/tree/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309). The MIT notice below covers the upstream material used by this repository, including the generated declaration snapshots in `data/stdlib.json` and `data/packages.jsonl`, the grammar and compiled parser in `vendor/tree-sitter-blood`, and source examples adapted from Blood.
 
 The grammar, scanner and Wasm in this snapshot match [Blood Syntax Highlighter revision fffb7bc](https://github.com/thehumanworks/blood-syntax-highlighter/tree/fffb7bcb71360cd004424fd151dae9897249518f). This adaptation corrects parsing differences including malformed numeric words, function contracts, Unicode comments and interpolated strings. The snapshot includes the grammar sources, locked hashes and original notice.
 

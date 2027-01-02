@@ -79,6 +79,26 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 ```
 
+**Installed packages.** If `std.` completes but `http.` does not, run
+`blood pkg info http --json` in the project. `ok: true` and `cached: true`
+confirm a locked, installed dependency. `blood pkg show http` shows catalogue
+signatures even when the package is **not** installed. On Blood 0.0.30 a fresh
+`blood pkg add http` may instead exit with “authority approval required (no
+files modified)”. Review the capabilities and transitive grants it lists; do
+not grant them just to enable completion.
+
+The default server offers qualified completions, hover and signature help for
+direct production `.Blood` packages at its pinned release, without running the
+compiler or scanning your package cache. It matches the owning package's
+`package.blood` against the workspace's `package.lock` (official repository,
+commit, package path and content hash). No import or Neovim setting is
+needed. The editor's project root must include that lock. A running Neovim picks
+up external adds and removals on the next completion request, even without file
+watching; no server restart is required.
+An unrelated package, a transitive grant, a test-only dependency, an arbitrary
+Git URL, or a different Blood revision does not enable these bundled names.
+External package source navigation and renames are not added by this feature.
+
 For syntax highlighting, the [Blood Syntax Highlighter](https://github.com/thehumanworks/blood-syntax-highlighter) plugin can run alongside the server. To run the combined check from this source checkout, install the native Neovim parser and put `blood`, `bloodier` and `blood-language-server` on `PATH`.
 
 ```sh

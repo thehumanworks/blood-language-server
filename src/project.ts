@@ -127,6 +127,134 @@ function dependency(text: string, item: SyntaxNode): Dependency | undefined {
   if (path && !isAbsolute(path) && !/[\\:*]/u.test(path)) return { name, path };
 }
 
+/** Direct production dependencies on the official catalogue only. Not edit authority.
+ * A grant or a transitive lock entry does not import a namespace. */
+export function officialDependencies(text: string, syntax: Syntax): string[] {
+  if (!syntax.complete) return [];
+  const item = syntax.root.children.find((n) => n.type === "manifest_item");
+  if (item?.children[0]?.type !== "Package") return [];
+  const values = fields(text, item, packageFields);
+  const ownName = values && literal(text, values.get("name"));
+  if (!values || !ownName || !validName(ownName)) return [];
+  const value = values.get("deps");
+  if (!value) return [];
+  const deps = list(value);
+  if (!deps || deps.length > 2048) return [];
+  const seen = new Set<string>(),
+    names: string[] = [];
+  for (const dep of deps) {
+    if (
+      dep.type !== "construct_expr" ||
+      !dep.children[0] ||
+      spelling(text, dep.children[0]) !== "Dep"
+    )
+      return [];
+    const f = fields(text, dep, depFields);
+    const name = literal(text, f?.get("name"));
+    if (!f || !name || !validName(name) || seen.has(name)) return [];
+    seen.add(name);
+    const source = f.get("source");
+    if (source && spelling(text, source) === ".Blood") names.push(name);
+  }
+  return names.sort();
+}
+/** Never borrow an outer lock for an unselected nested project. Patterns have
+ * already been checked by the manifest parser and can occur only at the tail. */
+export function selectedForAssist(
+  root: string,
+  owner: string,
+  workspace: ProjectManifest | undefined,
+): boolean {
+  if (!workspace) return owner === root;
+  if (workspace.kind !== "workspace") return false;
+  return workspace.members.some((member) => {
+    const m = join(root, member),
+      tail = basename(member),
+      parent = dirname(m);
+    if (tail === "*") return owner !== root && dirname(owner) === parent;
+    if (tail === "**") return parent !== owner && within(parent, owner);
+    return m === owner;
+  });
+}
+export function sourceDirectory(text: string, syntax: Syntax): string | undefined {
+  const item = syntax.root.children.find((n) => n.type === "manifest_item");
+  const values = item && fields(text, item, packageFields);
+  if (!values) return;
+  for (const key of ["batches", "unloaded"]) {
+    const value = values.get(key);
+    if (value && list(value)?.length !== 0) return;
+  }
+  const src = values.get("src");
+  const raw = src ? literal(text, src) : ".";
+  return raw === undefined ? undefined : directory(raw, false);
+}
+export interface OfficialPin {
+  name: string;
+  path: string;
+  hash: string;
+  commit: string;
+}
+const lockFields = new Set(["deps", "schema_version", "root_digest"]);
+const lockedFields = new Set([
+  "name",
+  "url",
+  "version",
+  "ref",
+  "rev",
+  "commit",
+  "hash",
+  "path",
+  "deps",
+  "test_only",
+  "caps",
+  "allow_ffi",
+  "allow_callbacks",
+]);
+/** Parse the compiler's canonical Lock data expression by using the same field/list
+ * grammar as Package. Only the outer keyword is translated; strings are untouched. */
+export function lockForParser(text: string): string | undefined {
+  return /^\s*Lock\s*\{/.test(text) ? text.replace(/^(\s*)Lock/, "$1Package") : undefined;
+}
+export function officialPins(text: string, syntax: Syntax): Map<string, OfficialPin> {
+  const empty = () => new Map<string, OfficialPin>();
+  if (!syntax.complete) return empty();
+  const item = syntax.root.children.find((n) => n.type === "manifest_item");
+  const f = item && fields(text, item, lockFields);
+  const schema = f?.get("schema_version");
+  if (!f || (schema && spelling(text, schema) !== "1")) return empty();
+  const value = f.get("deps");
+  const items = value && list(value);
+  if (!items || items.length > 2048) return empty();
+  const seen = new Set<string>(),
+    pins = empty();
+  for (const dep of items) {
+    if (
+      dep.type !== "construct_expr" ||
+      !dep.children[0] ||
+      spelling(text, dep.children[0]) !== "LockedDep"
+    )
+      return empty();
+    const row = fields(text, dep, lockedFields);
+    const name = literal(text, row?.get("name"));
+    if (!row || !name || !validName(name) || seen.has(name)) return empty();
+    seen.add(name);
+    const url = literal(text, row.get("url")),
+      hash = literal(text, row.get("hash")),
+      path = literal(text, row.get("path")),
+      commit = literal(text, row.get("commit"));
+    const only = row.get("test_only");
+    if (
+      url === "https://github.com/anomalyco/blood.git" &&
+      hash &&
+      path &&
+      commit &&
+      (!only || spelling(text, only) === "false")
+    )
+      pins.set(name, { name, path, hash, commit });
+  }
+  return pins;
+}
+
 /** Inspect the parsed manifest fields once. The index need not retain a closed file's tree. */
 export function inspectManifest(
   path: string,

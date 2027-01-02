@@ -181,7 +181,11 @@ export class Requests {
     }
     if (!isPosition(params.position)) invalid("Missing position");
     const offset = source.offsetAt(params.position);
-    const context = { document: doc, syntax, index, offset };
+    const assist = ["completion", "signatureHelp", "hover"].includes(feature)
+      ? await workspace.assistanceIndex(uri, AbortSignal.any([signal, doc.controller.signal]))
+      : index;
+    if (doc.controller.signal.aborted) return null;
+    const context = { document: doc, syntax, index: assist, offset };
     switch (feature) {
       case "completion": {
         const list = completion({

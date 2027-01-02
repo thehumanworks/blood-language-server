@@ -13,6 +13,8 @@ import {
   underRoot,
   within,
 } from "./inventory.js";
+import { PackageScope } from "./package-scope.js";
+import { packageLibrary } from "./packages.js";
 import { ParserQueue } from "./parser.js";
 import {
   inspectManifest,
@@ -81,6 +83,7 @@ async function waitFor(promise: Promise<unknown>, signal: AbortSignal, milliseco
  */
 export class Workspace {
   readonly index = new SemanticIndex();
+  private readonly packageScope = new PackageScope();
   private readonly parser: ParserQueue;
   private readonly openFiles = new Map<string, Document>();
   private readonly hot = new Map<string, number>();
@@ -414,6 +417,26 @@ export class Workspace {
       [...this.inventory.files.keys(), ...this.owners.keys()],
       this.manifests,
     );
+  }
+
+  async assistanceIndex(uri: string, signal: AbortSignal): Promise<SemanticIndex> {
+    const path = this.key(uri),
+      root = path && this.paths.find((r) => within(r, path));
+    if (!path || !root || !isSource(path)) return this.index;
+    const pins = await this.packageScope.resolve(
+      root,
+      path,
+      this.parser,
+      (p) => {
+        const owner = this.owners.get(p);
+        const doc = owner ? this.openFiles.get(owner) : undefined;
+        return doc?.invalid ? null : doc?.source.text;
+      },
+      signal,
+    );
+    return pins.length
+      ? this.index.scoped(JSON.stringify(pins), () => pins.flatMap(packageLibrary))
+      : this.index;
   }
 
   private async inspect(next: Inventory, signal: AbortSignal) {

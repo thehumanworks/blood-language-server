@@ -78,3 +78,22 @@ When a parser or resolver change affects the expected coverage, review the chang
 Before changing the pin, compare upstream lexer, grammar, declaration visibility, manifest selection, compiler overlay and protocol behavior. Review changes to the native handshake, offline settings and diagnostic codes. Update the source and license provenance, regenerate the parser and library snapshots, rerun the comparison scripts, and verify packaging on both supported systems. See [compiler maintenance](docs/compiler.md) and [project discovery](docs/project.md).
 
 The GitHub workflow runs the locked build on Linux and macOS. Node 24 jobs verify pinned Blood archive checksums before running integration tests. The corpus job checks every tracked upstream source on pull requests and on main. The combined [Neovim test](scripts/neovim-interop.lua) also requires independent installations of the highlighter and formatter. Its command is in the [README](README.md#neovim).
+
+### Regenerating the first-party dependency catalogue
+
+Use a clean checkout of Blood at the server's exact pinned release, the
+matching published compiler distribution, and the locked build-only Python
+environment. From the server checkout:
+
+```sh
+npm run build
+uv run --locked scripts/package-pins.py "$BLOOD_SOURCE" > "$TMPDIR/package-pins.json"
+node scripts/package-apis.mjs "$BLOOD_SOURCE" "$TMPDIR/package-pins.json" "$BLOOD_DIST/share/skill/pkg.sig" --check
+```
+
+Omit `--check` to regenerate. Pins use Blood's framed, sorted package-tree
+hashes and exclude nested packages as Blood does. The declaration snapshot
+selects definitions from the pinned source by the release's public signature
+inventory. Gzip-compressed JSON per package keeps distribution size down and
+only the requested package declarations need decoding. None of these generation
+steps, tools, permissions or network requests run in the editor.
