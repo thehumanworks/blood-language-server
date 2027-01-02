@@ -9,6 +9,7 @@ import { version } from "../server.js";
 import { Analysis, diagnosticsOutput } from "./analysis.js";
 import { confirm, projectRoot, snapshot } from "./files.js";
 import { apply, applyOutput, expectedFormat, formatOutput, preview } from "./format.js";
+import { inspectOutput, position } from "./inspect.js";
 import { lint, lintOutput } from "./lint.js";
 
 export interface McpOptions {
@@ -100,7 +101,7 @@ class Session {
   server() {
     const { root, blood, bloodier, allowWrite } = this.options;
     const guidance = [
-      "Use project-relative paths. After editing, call blood_diagnostics for local syntax and name checks. Include text for an unsaved buffer. Check scope, caveat and truncated.",
+      "Use project-relative paths. After editing, call blood_diagnostics for local syntax and name checks. Use blood_inspect at a source position to find a declaration and its identified uses. Include text for an unsaved buffer. Check coverage, caveat and truncated.",
     ];
     if (blood)
       guidance.push(
@@ -133,6 +134,36 @@ class Session {
           const file = await snapshot(root, args.path, args.text);
           this.analysis ??= new Analysis(root);
           const result = await this.analysis.diagnostics(file.path, file.text, signal);
+          await confirm(root, file);
+          return result;
+        }),
+    );
+    server.registerTool(
+      "blood_inspect",
+      {
+        description:
+          "Find the locally resolved Blood symbol at a zero-based UTF-16 position. Returns its signature, documentation and project-relative definition; optionally includes identified uses. This is partial static navigation, not compiler type checking.",
+        inputSchema: document.extend({
+          position,
+          includeReferences: z
+            .boolean()
+            .optional()
+            .describe("Include up to 100 identified use locations, excluding the declaration."),
+        }),
+        outputSchema: inspectOutput,
+        annotations: readOnly,
+      },
+      (args, ctx) =>
+        this.run(ctx.mcpReq.signal, async (signal) => {
+          const file = await snapshot(root, args.path, args.text);
+          this.analysis ??= new Analysis(root);
+          const result = await this.analysis.inspect(
+            file.path,
+            file.text,
+            args.position,
+            args.includeReferences ?? false,
+            signal,
+          );
           await confirm(root, file);
           return result;
         }),

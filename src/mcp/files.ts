@@ -1,5 +1,5 @@
 import { lstat, realpath } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { isSource, readSource, safeInput, within } from "../inventory.js";
 
 const maxBytes = 512 * 1024;
@@ -22,18 +22,28 @@ export interface Snapshot {
   saved: boolean;
 }
 
+function visibleSource(path: string): boolean {
+  return (
+    path.length <= 4096 &&
+    path.isWellFormed() &&
+    !ambiguous.test(path) &&
+    isSource(path) &&
+    !path.split("/").some((part) => !part || part.startsWith("."))
+  );
+}
+
+/** Only return locations that the same MCP path contract can address. */
+export function projectSourcePath(root: string, absolute: string): string | undefined {
+  const path = relative(root, absolute);
+  return within(root, absolute) && visibleSource(path) ? path : undefined;
+}
+
 /** Only the launcher chooses the root. Treat tool arguments as relative names,
  * never URLs, command-line options, or patterns. Allow an explicit ./ prefix.
  */
 export async function snapshot(root: string, file: string, text?: string): Promise<Snapshot> {
   const path = file.replace(/^\.\//, "");
-  if (
-    !path.isWellFormed() ||
-    ambiguous.test(path) ||
-    !isSource(path) ||
-    path.split("/").some((part) => !part || part.startsWith("."))
-  )
-    throw Error("Expected a visible project-relative .blood or .🩸 file");
+  if (!visibleSource(path)) throw Error("Expected a visible project-relative .blood or .🩸 file");
   const absolute = join(root, path);
   if (!within(root, absolute) || !safeInput(absolute)) {
     throw Error("Expected a regular, unaliased Blood file under --root with an existing parent");

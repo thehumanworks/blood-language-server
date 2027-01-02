@@ -621,7 +621,12 @@ export class Workspace {
 
   /** A watcher need not report every change. Compare names *and* contents. */
   async verifyInventory(signal: AbortSignal): Promise<boolean> {
-    if (!this.complete) return false;
+    return this.complete && this.verifyIndexedInventory(signal);
+  }
+
+  /** A read-only query may use partial syntax, but never an obsolete inventory. */
+  async verifyIndexedInventory(signal: AbortSignal): Promise<boolean> {
+    if (!this.settled) return false;
     const generation = this.epoch;
     const latest = await scan(this.paths, signal);
     if (generation !== this.epoch) return false;

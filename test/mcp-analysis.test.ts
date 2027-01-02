@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { Analysis, diagnosticsOutput } from "../src/mcp/analysis.js";
+import { inspectOutput } from "../src/mcp/inspect.js";
 import { Workspace } from "../src/workspace.js";
 
 const manifest = 'Package { name: "demo" }';
@@ -29,7 +30,14 @@ function project(t: TestContext) {
   });
   const check = async (path = "main.blood", text = same, signal = new AbortController().signal) =>
     diagnosticsOutput.parse(await analysis.diagnostics(path, text, signal));
-  return { root, write, remove, check };
+  const inspect = async (
+    path: string,
+    source: string,
+    line: number,
+    character: number,
+    signal = new AbortController().signal,
+  ) => inspectOutput.parse(await analysis.inspect(path, source, { line, character }, true, signal));
+  return { root, write, remove, check, inspect };
 }
 
 test("local MCP syntax uses zero-based UTF-16 ranges on unsaved emoji sources", async (t) => {
@@ -214,4 +222,78 @@ test("deadline expiry drops package results and never claims a clean check", asy
   assert.match(result.caveat ?? "", /timed out/);
   assert.deepEqual(result.diagnostics, []);
   assert.equal((await check()).status, "issues");
+});
+
+test("inspection never returns an old declaration after its verified sibling changes", async (t) => {
+  const { write, inspect } = project(t);
+  const caller = "namespace demo\npub fn caller() { same() }\n";
+  write("lib.blood", same);
+  const verify = Workspace.prototype.verifyIndexedInventory;
+  t.mock.method(
+    Workspace.prototype,
+    "verifyIndexedInventory",
+    function (this: Workspace, signal: AbortSignal) {
+      write("lib.blood", next);
+      return verify.call(this, signal);
+    },
+    { times: 1 },
+  );
+  const stale = await inspect("main.blood", caller, 1, 18);
+  assert.equal(stale.status, "unavailable");
+  assert.equal(stale.coverage, "partial");
+  assert.equal(stale.symbol, undefined);
+  assert.equal(stale.references, undefined);
+  assert.equal((await inspect("main.blood", caller, 1, 18)).status, "unresolved");
+});
+
+test("inspection reports exact lexical identity rather than same-spelled unrelated names", async (t) => {
+  const { write, inspect } = project(t);
+  const line = "pub fn caller(value: i64) -> i64 { value }";
+  const caller = `namespace demo\n${line}\n`;
+  write("lib.blood", 'namespace demo\npub fn value() -> str { "unused" }\n');
+  const result = await inspect("main.blood", caller, 1, line.lastIndexOf("value"));
+  assert.equal(result.status, "resolved");
+  assert.equal(result.symbol?.kind, "parameter");
+  assert.equal(result.symbol?.definition?.path, "main.blood");
+  assert.deepEqual(result.symbol?.definition?.range, {
+    start: { line: 1, character: line.indexOf("value") },
+    end: { line: 1, character: line.indexOf("value") + 5 },
+  });
+  assert.equal(result.references?.length, 1);
+});
+
+test("standard library inspection labels bundled signatures without inventing a local source path", async (t) => {
+  const { inspect } = project(t);
+  const line = "pub fn empty() -> Vec<i64> { Vec.new<i64>() }";
+  const result = await inspect("main.blood", `namespace demo\n${line}\n`, 1, line.indexOf("Vec"));
+  assert.equal(result.status, "resolved");
+  assert.equal(result.symbol?.origin, "stdlib");
+  assert.equal(result.symbol?.qualifiedName, "std.Vec");
+  assert.equal(result.symbol?.definition, undefined);
+});
+
+test("inspection bounds documentation and abundant references", async (t) => {
+  const { write, inspect } = project(t);
+  const title = "🩸".repeat(3500);
+  write("lib.blood", `namespace demo\n/// ${title}\nfn target() {}\n`);
+  const repeated = `namespace demo\npub fn use() {\n${"target();\n".repeat(140)}}\n`;
+  const result = await inspect("main.blood", repeated, 2, 0);
+  assert.equal(result.status, "resolved");
+  assert.equal(result.truncated, true);
+  assert(result.symbol?.documentation?.isWellFormed());
+  assert((result.symbol?.documentation?.length ?? 0) <= 4096);
+  assert.equal(result.references?.length, 100);
+  assert(Buffer.byteLength(JSON.stringify(result)) <= 64 * 1024);
+});
+
+test("canceled inspection releases its overlay before the next call", async (t) => {
+  const { write, inspect } = project(t);
+  write("lib.blood", same);
+  const caller = "namespace demo\npub fn caller() { same() }\n";
+  const abort = new AbortController();
+  const pending = inspect("main.blood", caller, 1, 18, abort.signal);
+  abort.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  await assert.rejects(inspect("main.blood", caller, 1, 18, abort.signal), { name: "AbortError" });
+  assert.equal((await inspect("main.blood", caller, 1, 18)).status, "resolved");
 });

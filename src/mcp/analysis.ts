@@ -2,7 +2,13 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod/v4";
 import { localDiagnostics } from "../diagnostics.js";
-import { Workspace } from "../workspace.js";
+import { type Document, Workspace } from "../workspace.js";
+import {
+  type position as cursor,
+  inspect,
+  inspectPosition,
+  unavailableInspection,
+} from "./inspect.js";
 
 const maxDiagnostics = 50;
 const maxMessage = 512;
@@ -42,11 +48,12 @@ export class Analysis {
 
   constructor(private readonly root: string) {}
 
-  async diagnostics(
+  private async withDocument<T>(
     path: string,
     text: string,
     signal: AbortSignal,
-  ): Promise<z.infer<typeof diagnosticsOutput>> {
+    query: (doc: Document, deadline: AbortSignal) => Promise<T>,
+  ): Promise<T> {
     signal.throwIfAborted();
     const workspace = this.workspace;
     const uri = pathToFileURL(join(this.root, path)).href;
@@ -56,6 +63,20 @@ export class Analysis {
       const doc = workspace.document(uri);
       if (!doc) throw Error("Missing document snapshot");
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
+      return await query(doc, deadline);
+    } finally {
+      workspace.close(uri, "pause");
+    }
+  }
+
+  async diagnostics(
+    path: string,
+    text: string,
+    signal: AbortSignal,
+  ): Promise<z.infer<typeof diagnosticsOutput>> {
+    return this.withDocument(path, text, signal, async (doc, deadline) => {
+      const workspace = this.workspace;
+      const uri = doc.uri;
       let caveat: string | undefined;
       try {
         await workspace.ready(doc, deadline, 1500);
@@ -90,9 +111,43 @@ export class Analysis {
         truncated,
         ...(caveat ? { caveat } : {}),
       };
-    } finally {
-      workspace.close(uri, "pause");
-    }
+    });
+  }
+
+  async inspect(
+    path: string,
+    text: string,
+    position: z.infer<typeof cursor>,
+    includeReferences: boolean,
+    signal: AbortSignal,
+  ) {
+    return this.withDocument(path, text, signal, async (doc, deadline) => {
+      const workspace = this.workspace;
+      const offset = inspectPosition(doc, position);
+      try {
+        await workspace.ready(doc, deadline, 1500);
+        const result = inspect(
+          this.root,
+          path,
+          workspace,
+          doc,
+          offset,
+          includeReferences,
+          workspace.coverageIssue(doc.uri),
+        );
+        if (!(await workspace.verifyIndexedInventory(deadline)))
+          return unavailableInspection(
+            path,
+            "Project index was not ready or changed during analysis",
+          );
+        deadline.throwIfAborted();
+        return result;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (!deadline.aborted) throw error;
+        return unavailableInspection(path, "Local analysis timed out");
+      }
+    });
   }
 
   dispose() {

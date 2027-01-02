@@ -84,7 +84,7 @@ for (const modern of [false, true]) {
   test(`MCP ${modern ? "2026" : "2025"} client discovers only local analysis by default`, async (t) => {
     const { root } = project(t);
     const { names, call } = await session(t, root, [], modern);
-    assert.deepEqual(names, ["blood_diagnostics"]);
+    assert.deepEqual(names, ["blood_diagnostics", "blood_inspect"]);
     const [bad, good, saved] = await Promise.all([
       call("blood_diagnostics", { path: name, text: "fn broken(" }),
       call("blood_diagnostics", { path: "new.blood", text: "pub fn answer() {}" }),
@@ -163,7 +163,7 @@ test("MCP accepts only bounded visible Blood files below the selected root", asy
   write("bad.blood", Buffer.from([0xff, 0x80]));
   write("big.blood", "x".repeat(512 * 1024 + 1));
   const { call, names } = await session(t, root, ["--bloodier", helper]);
-  assert.deepEqual(names, ["blood_diagnostics", "blood_format"]);
+  assert.deepEqual(names, ["blood_diagnostics", "blood_inspect", "blood_format"]);
   for (const path of [
     "../outside.blood",
     join(dir, "outside.blood"),
@@ -230,7 +230,12 @@ test("actual Bloodier previews preserve project settings and guarded apply refus
   assert(bloodier);
   const { root, write } = project(t);
   const { names, call } = await session(t, root, ["--bloodier", bloodier, "--allow-write"], true);
-  assert.deepEqual(names, ["blood_diagnostics", "blood_format", "blood_apply_format"]);
+  assert.deepEqual(names, [
+    "blood_diagnostics",
+    "blood_inspect",
+    "blood_format",
+    "blood_apply_format",
+  ]);
   const input = '\uFEFFfn f(){\r\nlet x="🍁"\r\nx\r\n}\r\n';
   const path = "work.🩸";
   const saved = () => readFileSync(join(root, path), "utf8");
@@ -285,7 +290,7 @@ test("optional compiler is the only provider of native lint and checks the saved
   assert(compiler);
   const { root, write } = project(t);
   const { names, call } = await session(t, root, ["--blood", compiler]);
-  assert.deepEqual(names, ["blood_diagnostics", "blood_lint"]);
+  assert.deepEqual(names, ["blood_diagnostics", "blood_inspect", "blood_lint"]);
   write(name, source.replace("{ x }", "{ let unused = 1u64; x }"));
   const warning = await call("blood_lint", { path: name });
   assert.equal(warning.status, "findings");
@@ -295,3 +300,74 @@ test("optional compiler is the only provider of native lint and checks the saved
   write(name, "pub fn f() -> u64 { true }");
   assert.equal((await call("blood_lint", {})).status, "rejected");
 });
+
+for (const modern of [false, true]) {
+  test(`MCP ${modern ? "2026" : "2025"} inspection resolves real cross-file symbols and unsaved references`, async (t) => {
+    const { root, write } = project(t);
+    const declaration =
+      "namespace sample\n/// Greeting API.\npub fn greet(name: str) -> str { name }\n";
+    const line = 'pub fn call() -> str { let x = "🩸"; greet(x) }';
+    const caller = `namespace sample\r\n${line}\r\n`;
+    write("greeting.🩸", declaration);
+    const { call } = await session(t, root, [], modern);
+    const position = { line: 1, character: line.indexOf("greet") };
+    const args = { path: "draft.blood", text: caller, position, includeReferences: true };
+    const resolved = await call("blood_inspect", args);
+    assert.equal(resolved.status, "resolved");
+    assert.equal(resolved.coverage, "project");
+    assert.equal(resolved.encoding, "utf-16");
+    assert.equal(resolved.truncated, false);
+    assert.deepEqual(resolved.occurrence, {
+      start: position,
+      end: { line: 1, character: position.character + 5 },
+    });
+    assert(record(resolved.symbol));
+    assert.equal(resolved.symbol.name, "greet");
+    assert.equal(resolved.symbol.qualifiedName, "sample.greet");
+    assert.equal(resolved.symbol.documentation, "Greeting API.");
+    assert.equal(resolved.symbol.origin, "project");
+    assert.deepEqual(resolved.symbol.definition, {
+      path: "greeting.🩸",
+      range: { start: { line: 2, character: 7 }, end: { line: 2, character: 12 } },
+    });
+    assert.deepEqual(resolved.references, [
+      { path: "draft.blood", range: resolved.occurrence, write: false },
+    ]);
+    assert(!existsSync(join(root, "draft.blood")));
+
+    // Same-length sibling edits must replace the old target immediately.
+    write("greeting.🩸", declaration.replace("greet", "other"));
+    const gone = await call("blood_inspect", args);
+    assert.equal(gone.status, "unresolved");
+    assert(!("symbol" in gone));
+    write("greeting.🩸", declaration);
+    assert.equal((await call("blood_inspect", args)).status, "resolved");
+
+    // Partial syntax can still recover the completed use.
+    const partial = await call("blood_inspect", {
+      ...args,
+      text: `${caller}pub fn broken(`,
+    });
+    assert.equal(partial.coverage, "partial");
+    assert.equal(partial.status, "resolved");
+    assert(partial.caveat);
+
+    // UTF-16 selection must not silently clamp or split a Unicode scalar.
+    for (const invalid of [
+      { line: 1, character: line.indexOf("🩸") + 1 },
+      { line: 50, character: 0 },
+      { line: 1, character: 9999 },
+      { line: -1, character: 0 },
+    ]) {
+      await call("blood_inspect", { ...args, position: invalid }, true);
+    }
+    await call("blood_inspect", { ...args, path: "../outside.blood" }, true);
+    await call("blood_inspect", { ...args, unexpected: 1 }, true);
+    const withoutReferences = await call("blood_inspect", {
+      ...args,
+      includeReferences: false,
+    });
+    assert.equal(withoutReferences.status, "resolved");
+    assert(!("references" in withoutReferences));
+  });
+}
