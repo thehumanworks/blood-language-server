@@ -43,7 +43,7 @@ export async function checkMcp(command, cwd, env, version, mode = "server") {
     send({ method: "notifications/initialized" });
     const { tools } = await call(2, "tools/list", {});
     const expected = ["blood_diagnostics", "blood_inspect"];
-    if (mode !== "server") expected.push("blood_lint");
+    if (mode !== "server") expected.push("blood_native_diagnostics", "blood_lint");
     if (launcher) expected.push("blood_format", "blood_apply_format");
     assert.deepEqual(
       tools.map((tool) => tool.name),
@@ -70,6 +70,13 @@ export async function checkMcp(command, cwd, env, version, mode = "server") {
     assert.equal(inspect.structuredContent.symbol.name, "probe");
     assert.equal(inspect.structuredContent.symbol.definition.path, "probe.blood");
     if (mode !== "server") {
+      const native = await call(8, "tools/call", {
+        name: "blood_native_diagnostics",
+        arguments: { path: "draft.blood", text: "pub fn draft() -> i64 { true }" },
+      });
+      assert(!native.isError, JSON.stringify(native.content));
+      assert.equal(native.structuredContent.status, "issues");
+      assert(native.structuredContent.diagnostics.some((issue) => issue.code === "type_mismatch"));
       const lint = await call(4, "tools/call", {
         name: "blood_lint",
         arguments: { path: "lib.blood" },

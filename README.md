@@ -43,7 +43,7 @@ codex mcp add blood -- "$(command -v blood-language-server)" --mcp --root "$PWD"
   --bloodier "$(command -v bloodier)"
 ```
 
-`blood_diagnostics` checks a saved file or an unsaved edit. `blood_inspect` finds the symbol, its declaration, signature, documentation and identified references at a source position. `blood_lint` runs the native compiler on saved code and `blood_format` previews Bloodier output. Omit either optional executable flag and value to disable that integration. The write tool, `blood_apply_format`, is available only with `--allow-write` and a configured formatter. It checks that the saved input and proposed output still match the preview.
+`blood_diagnostics` checks a saved file or an unsaved edit. `blood_inspect` finds the symbol, its declaration, signature, documentation and identified references at a source position. `blood_native_diagnostics` checks a saved or unsaved buffer with Blood 0.0.28 (including type and ownership errors). `blood_lint` runs the native compiler on saved code and `blood_format` previews Bloodier output. Omit either optional executable flag and value to disable that integration. No diagnostics from an unsaved buffer is not proof that the saved project passes compiler checking. The write tool, `blood_apply_format`, is available only with `--allow-write` and a configured formatter. It checks that the saved input and proposed output still match the preview.
 
 ## Try it
 

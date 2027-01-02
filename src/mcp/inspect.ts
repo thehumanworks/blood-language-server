@@ -3,6 +3,7 @@ import type { SemanticSymbol } from "../resolve.js";
 import { isStandardLibrary } from "../stdlib.js";
 import { localPath, type Span } from "../text.js";
 import type { Document, Workspace } from "../workspace.js";
+import { clipJsonText } from "./bounds.js";
 import { projectSourcePath } from "./files.js";
 
 export const position = z.strictObject({
@@ -98,20 +99,9 @@ export function inspect(
   }
 
   function clip(text: string, max: number): string {
-    const bytes = (value: string) => Buffer.byteLength(JSON.stringify(value));
-    if (text.length <= max && bytes(text) <= max) return text;
-    result.truncated = true;
-    // The budget includes JSON escaping, so even control-rich source or
-    // Unicode documentation stays bounded. Drop any split surrogate.
-    let low = 0;
-    let high = Math.min(text.length, max);
-    while (low < high) {
-      const mid = Math.ceil((low + high) / 2);
-      const value = `${text.slice(0, mid).toWellFormed()}…`;
-      if (bytes(value) <= max) low = mid;
-      else high = mid - 1;
-    }
-    return `${text.slice(0, low).toWellFormed()}…`;
+    const clipped = clipJsonText(text, max);
+    if (clipped !== text) result.truncated = true;
+    return clipped;
   }
 
   function describe(symbol: SemanticSymbol) {

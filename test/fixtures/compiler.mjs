@@ -1,4 +1,5 @@
 // Deliberately independent framing and parser for the instrumented child.
+import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -6,6 +7,8 @@ import { pathToFileURL } from "node:url";
 const mode = () => readFileSync("mode", "utf8");
 const log = (text) => appendFileSync("trace", `${text}\n`);
 log(`pid ${process.pid}`);
+log(`scratch ${process.env.TMPDIR}`);
+if (mode() === "isolated" && process.env.BLOOD_DB !== `${process.env.TMPDIR}/db`) process.exit(6);
 if (
   process.argv.slice(2).join(" ") !== "lsp --stdio" ||
   process.env.BLOOD_OFFLINE !== "1" ||
@@ -64,7 +67,25 @@ async function handle({ id, method, params }) {
   if (task === "didClose") docs.delete(doc.uri);
   if (task.startsWith("did")) diagnostic(docs.values().next().value);
   if (task === "documentSymbol") {
-    if (settings === "hold") {
+    if (settings === "hold" || settings === "worker") {
+      if (settings === "worker") {
+        const child = spawn(
+          process.execPath,
+          [
+            "-e",
+            `
+          const fs = require("node:fs");
+          fs.writeFileSync("worker-ready", "");
+          setInterval(() => {
+            if (fs.existsSync("release")) fs.writeFileSync("late", "");
+          }, 5);
+          setTimeout(() => process.exit(0), 5000);
+        `,
+          ],
+          { stdio: "inherit" },
+        );
+        child.unref();
+      }
       log("waiting");
       while (!existsSync("release")) await sleep(5);
     }

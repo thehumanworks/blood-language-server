@@ -28,6 +28,7 @@ export function valid(range: Range, doc?: Overlay) {
 /** Each native refresh replaces all reports, including unchanged dependencies. */
 class Report {
   clean = true;
+  unattributed = false;
   readonly diagnostics = new Map<string, Diagnostic[]>();
 
   collect(params: unknown, scope: Scope, sent: Map<string, Sent>) {
@@ -44,7 +45,10 @@ class Report {
     ) {
       // Disk diagnostics and stale pushes cannot be attributed to an open overlay.
       // Any error, even in a closed dependency, may mean last-good navigation.
-      if (params.diagnostics.length) this.clean = false;
+      if (params.diagnostics.length) {
+        this.clean = false;
+        this.unattributed = true;
+      }
       return;
     }
     if (params.diagnostics.length > 10_000) throw new Error("too many diagnostics");
@@ -53,6 +57,9 @@ class Report {
       if (
         !Diagnostic.is(item) ||
         typeof item.message !== "string" ||
+        (item.code !== undefined &&
+          typeof item.code !== "string" &&
+          !Number.isSafeInteger(item.code)) ||
         !valid(item.range, document)
       ) {
         throw new Error("invalid diagnostic");

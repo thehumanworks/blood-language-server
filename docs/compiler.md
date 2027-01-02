@@ -6,7 +6,7 @@ For a trusted local Blood workspace, launch the server with an absolute path to 
 blood-language-server --stdio --blood "$(command -v blood)"
 ```
 
-This starts one `blood lsp --stdio` child on demand. It receives open Blood buffers from that root and reads the surrounding project. It runs with the editor's permissions and inherited environment. The launcher uses pipes, disables automatic toolchain switching and downloads, requests offline operation, limits compiler parallelism, and gives the child a private temporary directory. The compiler still has access to installed packages, standard libraries and caches. Use a trusted binary and project. Omit `--blood` to keep analysis in the server.
+This starts one `blood lsp --stdio` child on demand. It receives open Blood buffers from that root and reads the surrounding project. It runs with the editor's permissions and inherited environment. The launcher uses pipes, disables automatic toolchain switching and downloads, requests offline operation, limits compiler parallelism, and gives the child a private temporary directory. The compiler still has access to installed packages, standard libraries and caches. Use a trusted binary and project. Omit `--blood` to keep analysis in the server. The same native backend is available to coding agents through [`blood_native_diagnostics`](mcp.md#tool-contract), but that tool uses a fresh session and private database rather than the editor's warm child.
 
 ## What the compiler adds
 
@@ -30,7 +30,7 @@ Blood 0.0.28 [processes actions in order](https://github.com/anomalyco/blood/blo
 | 15 seconds per compiler round trip | Stop an unresponsive child and retry on the next revision |
 | 400 ms to shut down | Terminate a child that has not exited |
 
-A canceled navigation request drops its reply. A crash, malformed reply or timeout discards native results. Diagnostic and navigation positions use UTF-16 at the child boundary. The outer server converts them to the editor's negotiated encoding.
+A canceled navigation request drops its reply. On Linux and macOS, native children run in a private process group so timeout or shutdown also stops ordinary workers launched through wrappers. A crash, malformed reply or timeout discards native results. Diagnostic and navigation positions use UTF-16 at the child boundary. The outer server converts them to the editor's negotiated encoding.
 
 ## Verification and upgrades
 

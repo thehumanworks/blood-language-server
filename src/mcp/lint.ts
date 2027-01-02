@@ -3,8 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { checkRoot } from "../compiler/scope.js";
-import { readSource, safeInput, sameInventory, scan } from "../inventory.js";
+import { safeInput, sameInventory } from "../inventory.js";
 import { runTool } from "../tool-process.js";
+import { projectInputs } from "./files.js";
 
 const maxItems = 100;
 const count = z.int().nonnegative();
@@ -150,22 +151,6 @@ function parse(stdout: string, code: number): Result {
   });
 }
 
-// A targeted lint can depend on other sources and on compiler settings.
-// Compare the visible input files before and after even for a one-file call.
-async function lintInputs(root: string, signal: AbortSignal) {
-  const state = await scan([root], signal);
-  for (const file of ["blood-lint.json", "package.lock"]) {
-    const path = join(root, file);
-    if (!safeInput(path)) throw Error(`Expected a regular, unaliased ${file}`);
-    try {
-      state.files.set(path, await readSource(path, 512 * 1024));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
-  }
-  return state;
-}
-
 /** Lint the saved project. The caller has already resolved any file under the canonical root. */
 export async function lint(
   root: string,
@@ -178,7 +163,7 @@ export async function lint(
     if (!safeInput(join(root, file))) throw new Error(`Expected a regular, unaliased ${file}`);
   }
   await checkRoot(root);
-  const before = await lintInputs(root, signal);
+  const before = await projectInputs(root, signal, ["blood-lint.json", "package.lock"]);
   // Even a frozen lint can initialize the store. Keep it out of the user's DB.
   const scratch = await mkdtemp(join(tmpdir(), "blood-mcp-lint-"));
   try {
@@ -201,7 +186,7 @@ export async function lint(
       maxBytes: 4 * 1024 * 1024,
     });
     const result = parse(stdout, code);
-    const after = await lintInputs(root, signal);
+    const after = await projectInputs(root, signal, ["blood-lint.json", "package.lock"]);
     if (!sameInventory(before, after)) {
       throw Error("Saved project changed during lint. Run blood_lint again.");
     }

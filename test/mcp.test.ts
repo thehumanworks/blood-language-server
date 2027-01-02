@@ -290,7 +290,12 @@ test("optional compiler is the only provider of native lint and checks the saved
   assert(compiler);
   const { root, write } = project(t);
   const { names, call } = await session(t, root, ["--blood", compiler]);
-  assert.deepEqual(names, ["blood_diagnostics", "blood_inspect", "blood_lint"]);
+  assert.deepEqual(names, [
+    "blood_diagnostics",
+    "blood_inspect",
+    "blood_native_diagnostics",
+    "blood_lint",
+  ]);
   write(name, source.replace("{ x }", "{ let unused = 1u64; x }"));
   const warning = await call("blood_lint", { path: name });
   assert.equal(warning.status, "findings");
@@ -371,3 +376,85 @@ for (const modern of [false, true]) {
     assert(!("references" in withoutReferences));
   });
 }
+
+test("native MCP compiler feedback detects an unsaved type and ownership error without writes", {
+  skip: !process.env.BLOOD_BIN,
+  timeout: 60_000,
+}, async (t) => {
+  const { root, write } = project(t);
+  const saved = "namespace sample\npub fn twice(x: i64) -> i64 { x * 2 }\n";
+  write("math.blood", saved);
+  const file = "draft.🩸";
+  const line = 'pub fn call() -> i64 { let _ = "🩸"; twice(true) }';
+  const source = `namespace sample\r\n${line}\r\n`;
+  const { names, call } = await session(t, root, ["--blood", process.env.BLOOD_BIN as string]);
+  assert(names.includes("blood_native_diagnostics"));
+  const local = await call("blood_diagnostics", { path: file, text: source });
+  assert.equal(local.status, "clean");
+  const native = await call("blood_native_diagnostics", { path: file, text: source });
+  assert.equal(native.status, "issues");
+  assert.equal(native.compiler, "0.0.28");
+  assert.equal(native.encoding, "utf-16");
+  assert(Array.isArray(native.diagnostics));
+  const mismatch = native.diagnostics.find((d) => d.code === "type_mismatch");
+  assert(mismatch);
+  assert.equal(mismatch.source, "blood");
+  // The native error spans the invalid argument after a two-unit emoji.
+  assert.deepEqual(mismatch.range, {
+    start: { line: 1, character: line.indexOf("true") },
+    end: { line: 1, character: line.indexOf("true") + 4 },
+  });
+  assert(!existsSync(join(root, file)));
+  assert.equal(readFileSync(join(root, "math.blood"), "utf8"), saved);
+  const fixed = await call("blood_native_diagnostics", {
+    path: file,
+    text: source.replace("true", "21"),
+  });
+  assert.equal(fixed.status, "no_diagnostics");
+  assert.deepEqual(fixed.diagnostics, []);
+  assert.match(String(fixed.caveat), /does not certify/);
+  const moved = await call("blood_native_diagnostics", {
+    path: file,
+    text: 'namespace sample\nfn take(move v: str) {}\nfn moved() { let s="abc"; take(move s); take(move s) }',
+  });
+  assert.equal(moved.status, "issues");
+  assert(Array.isArray(moved.diagnostics));
+  assert(moved.diagnostics.some((d) => d.code === "use_after_move"));
+  assert(!existsSync(join(root, file)));
+  // Blood's open-definition check can report a fault only on a closed
+  // dependency. Do not turn the unmatched native diagnostics into success.
+  write("math.blood", saved.replace("x * 2", "true"));
+  const closed = await call("blood_native_diagnostics", {
+    path: file,
+    text: source.replace("true", "21"),
+  });
+  assert.equal(closed.status, "incomplete");
+  assert.deepEqual(closed.diagnostics, []);
+  assert.match(String(closed.caveat), /unmatched/);
+
+  // An excluded new file produces no native diagnostic even for invalid code.
+  // Preserve the deliberately weaker no_diagnostics contract.
+  mkdirSync(join(root, "src"));
+  write("src/valid.blood", "namespace sample\npub fn valid() {}");
+  write("package.blood", 'Package { name: "sample", src: "src" }');
+  const excluded = await call("blood_native_diagnostics", { path: file, text: source });
+  assert.equal(excluded.status, "no_diagnostics");
+  assert.match(String(excluded.caveat), /does not certify a file is loaded/);
+  await call(
+    "blood_native_diagnostics",
+    { path: "package.blood", text: 'Package { name: "wrong" }' },
+    true,
+  );
+  await call("blood_native_diagnostics", { path: "../outside.blood", text: source }, true);
+});
+
+test("Blood 0.0.30 rejects the native MCP handshake while local tools remain available", {
+  skip: !process.env.BLOOD30_BIN,
+  timeout: 30_000,
+}, async (t) => {
+  const { root } = project(t);
+  const { call } = await session(t, root, ["--blood", process.env.BLOOD30_BIN as string]);
+  const native = await call("blood_native_diagnostics", { path: name }, true);
+  assert.match(String(native.error), /expected Blood 0.0.28/);
+  assert.equal((await call("blood_diagnostics", { path: name })).status, "clean");
+});
