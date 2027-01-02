@@ -24,7 +24,7 @@ import { replay } from "./refactoring.js";
 import { type RenameResult, SemanticIndex, type SemanticSymbol } from "./resolve.js";
 import { standardLibrary } from "./stdlib.js";
 import type { Syntax } from "./syntax.js";
-import { type Encoding, localPath, type Overlay, Text } from "./text.js";
+import { type Encoding, lastReplacement, localPath, type Overlay, Text } from "./text.js";
 
 interface Indexed {
   readonly source: Text;
@@ -226,8 +226,7 @@ export class Workspace {
     if (!doc || version <= doc.version) return false;
     let source: Text;
     try {
-      if (doc.invalid && !changes.some((change) => !("range" in change)))
-        throw Error("Unsynchronized");
+      if (doc.invalid && lastReplacement(changes) < 0) throw Error("Unsynchronized");
       source = doc.source.apply(changes, 64 * 1024 * 1024);
     } catch {
       this.replace(

@@ -382,3 +382,26 @@ test("cross-file navigation and versioned rename follow open and closed document
   assert.deepEqual(await definition(), [location]);
   await peer.close();
 });
+
+test("a newer full snapshot recovers an unsynchronized document despite a malformed discarded prefix", async (t) => {
+  const { peer, textDocument, rootUri, open } = workspace(t);
+  await peer.initialize(rich, rootUri);
+  open("pub fn original() {}");
+  peer.notify("textDocument/didChange", {
+    textDocument: { ...textDocument, version: 2 },
+    contentChanges: [{ range: null, text: "?" }],
+  });
+  assert.equal(await peer.request("textDocument/documentSymbol", { textDocument }), null);
+  peer.notify("textDocument/didChange", {
+    textDocument: { ...textDocument, version: 3 },
+    contentChanges: [null, { range: {}, text: "discarded" }, { text: "pub fn recovered() {}" }],
+  });
+  const symbols = await peer.request<DocumentSymbol[]>("textDocument/documentSymbol", {
+    textDocument,
+  });
+  assert.deepEqual(
+    symbols.map((s) => s.name),
+    ["recovered"],
+  );
+  await peer.close();
+});
